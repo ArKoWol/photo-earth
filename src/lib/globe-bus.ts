@@ -98,7 +98,7 @@ export function fitBoundsPadded(b: [number, number, number, number]) {
   map.flyTo({
     center: [lon, midLat],
     zoom,
-    padding: { top: 0, bottom: 0, left: sb, right: bus.rightOpen ? RIGHT_PANEL : 0 },
+    offset: bus.rightOpen ? [-RIGHT_PANEL / 2, 0] : [0, 0],
     duration: 1600,
     essential: true,
   });

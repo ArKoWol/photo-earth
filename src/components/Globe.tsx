@@ -147,10 +147,13 @@ function buildStyle(lang: Lang): StyleSpecification {
   } as StyleSpecification;
 }
 
-function desiredPadding(right: boolean) {
+/** Constant camera padding: only the sidebar. The place card / gallery never changes it (it uses flight `offset` instead). */
+function sidebarPadding() {
   const sb = document.querySelector('.sidebar')?.getBoundingClientRect().width ?? 300;
-  return { left: sb, top: 0, bottom: 0, right: right ? RIGHT_PANEL : 0 };
+  return { left: sb, top: 0, bottom: 0, right: 0 };
 }
+/** Offset that centers a flight target in the area left of the right panel. */
+const CARD_OFFSET: [number, number] = [-RIGHT_PANEL / 2, 0];
 
 const hex = (h: string): [number, number, number] => {
   const n = parseInt(h.slice(1), 16);
@@ -201,6 +204,7 @@ export default function Globe() {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markers = useRef(new Map<string, MarkerRec>());
+  const pendingPadding = useRef(false);
   const [ready, setReady] = useState(false);
   const [loaded, setLoaded] = useState(false);
   /** the map instance whose style has finished loading (guards effects against stale state, e.g. after HMR) */
@@ -238,6 +242,20 @@ export default function Globe() {
       canvasContextAttributes: { antialias: true },
     });
     map.setPadding({ left: sb, top: 0, right: 0, bottom: 0 });
+    // safety net: a throwing render task must not leave the TaskQueue stuck in "already running" forever
+    const q = (map as unknown as { _renderTaskQueue?: { run: (t?: number) => void; _currentlyRunning: unknown; _cleared: boolean } })._renderTaskQueue;
+    if (q) {
+      const run = q.run.bind(q);
+      q.run = (t?: number) => {
+        try { run(t); } catch (err) {
+          q._currentlyRunning = false;
+          q._cleared = false;
+          console.warn('map render task failed', err);
+          try { map.stop(); } catch { /* ignore */ }
+          map.triggerRepaint();
+        }
+      };
+    }
     mapRef.current = map;
     bus.map = map;
     if (import.meta.env.DEV) (window as unknown as { __map: unknown }).__map = map;
@@ -278,19 +296,19 @@ export default function Globe() {
         halo.style.display = 'none';
       }
     };
-    map.on('render', syncHalo);
+    map.on('render', syncHalo); // syncHalo has its own try/catch
     map.on('load', () => { loadedMap.current = map; setLoaded(true); });
-    // after any camera move, settle padding to match the current UI state
+    // a sidebar resize that arrived mid-move is applied (instantly, no animation) once the camera stops
     map.on('moveend', () => {
-      const want = desiredPadding(bus.rightOpen);
-      const cur = map.getPadding();
-      if (cur.left !== want.left || cur.right !== want.right) map.easeTo({ padding: want, duration: 500 });
+      if (!pendingPadding.current) return;
+      pendingPadding.current = false;
+      try { map.setPadding(sidebarPadding()); } catch (err) { console.warn('setPadding', err); }
     });
     map.on('error', (e) => console.warn('map error', e.error?.message ?? e));
     registerFlyTo((lon, lat, zoom) => {
       // calls without an explicit zoom are "open this place" flights: the card opens alongside
       map.flyTo({
-        padding: desiredPadding(zoom === undefined || bus.rightOpen),
+        offset: zoom === undefined || bus.rightOpen ? CARD_OFFSET : [0, 0],
         center: [lon, lat],
         zoom: zoom ?? Math.max(map.getZoom(), 6),
         essential: true,
@@ -314,29 +332,18 @@ export default function Globe() {
     };
   }, [registerFlyTo]);
 
-  // keep map padding in sync with the sidebar width and the right panel
+  // keep the right-panel flag for flights (the panel never moves the camera by itself)
   const rightOpen = !!(selectedPlaceId || galleryCountry);
-  const rightOpenRef = useRef(rightOpen);
-  useEffect(() => {
-    bus.rightOpen = rightOpen;
-    const map = mapRef.current;
-    if (!map || !ready) return;
-    const first = rightOpenRef.current === rightOpen;
-    rightOpenRef.current = rightOpen;
-    const sbEl = document.querySelector('.sidebar');
-    const pad = () => desiredPadding(rightOpen);
-    if (first) map.setPadding(pad());
-    else if (!map.isMoving()) map.easeTo({ padding: pad(), duration: 600 });
-  }, [ready, rightOpen]);
+  useEffect(() => { bus.rightOpen = rightOpen; }, [rightOpen]);
 
-  // react to sidebar width changes (never interrupts a camera move)
+  // react to sidebar width changes (setPadding only, deferred while the camera is moving)
   useEffect(() => {
     const sbEl = document.querySelector('.sidebar');
     const map = mapRef.current;
     if (!sbEl || !map || !ready) return;
     const ro = new ResizeObserver(() => {
-      if (map.isMoving()) return;
-      const want = desiredPadding(bus.rightOpen);
+      if (map.isMoving()) { pendingPadding.current = true; return; }
+      const want = sidebarPadding();
       if (map.getPadding().left !== want.left) map.setPadding(want);
     });
     ro.observe(sbEl);
@@ -416,7 +423,7 @@ export default function Globe() {
           uiRef.current.selectPlace(id);
           if (pl) {
             const m = mapRef.current;
-            m?.flyTo({ padding: desiredPadding(true), center: [pl.lon, pl.lat], zoom: Math.max(m.getZoom(), 6), essential: true, duration: 1600 });
+            m?.flyTo({ offset: CARD_OFFSET, center: [pl.lon, pl.lat], zoom: Math.max(m.getZoom(), 6), essential: true, duration: 1600 });
           }
         });
         const marker = new maplibregl.Marker({ element: el, anchor: 'bottom', offset: MARKER_POLE_OFFSET }).setLngLat([place.lon, place.lat]).addTo(map);
