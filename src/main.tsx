@@ -7,7 +7,9 @@ import { LibraryProvider } from './state/library';
 import { UiProvider } from './state/ui';
 import { I18nProvider } from './i18n';
 import { initFullscreen } from './lib/fullscreen';
+import { initDebugLog } from './lib/debuglog';
 
+initDebugLog();
 initFullscreen();
 
 // The layout is a fixed full-window shell: never let a text-selection drag or focus() scroll it sideways.

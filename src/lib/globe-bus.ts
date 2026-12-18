@@ -210,15 +210,27 @@ export function startFlagDrag(
   origin?.classList.add('lifted');
 
   let x = e.clientX, y = e.clientY, raf = 0, done = false;
-  const place = () => { ghost.style.transform = `translate(${x - FOOT_X}px, ${y - FOOT_Y}px)`; };
+  // the ghost's pole follows the cursor, or "magnetically" stands on the highlighted city dot
+  let snap: { x: number; y: number } | null = null;
+  const place = () => {
+    const px = snap ? snap.x : x, py = snap ? snap.y : y;
+    ghost.classList.toggle('snapped', !!snap);
+    ghost.style.transform = `translate(${px - FOOT_X}px, ${py - FOOT_Y}px)`;
+  };
   place();
 
   const update = () => {
     raf = 0;
     if (done) return;
     try {
-      place();
       const t = findTarget(x, y).target;
+      snap = null;
+      if (t && t.cityId !== undefined && bus.map) {
+        const r = bus.map.getContainer().getBoundingClientRect();
+        const p = bus.map.project([t.lon, t.lat]);
+        snap = { x: r.left + p.x, y: r.top + p.y };
+      }
+      place();
       if (t && t.cityId !== undefined) {
         setHighlight(t.lon, t.lat);
         label.textContent = t.name;

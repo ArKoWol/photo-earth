@@ -13,6 +13,8 @@ import type { Lang, Library } from '../types';
 import './globe.css';
 
 type Theme = 'dark' | 'light';
+/** The flag's pole stands at x=4 of the 26px-wide marker: shift the bottom-center anchor so the pole foot sits on the point. */
+const MARKER_POLE_OFFSET: [number, number] = [13 - 4, 0];
 const PAL = {
   light: {
     water: '#cfe0f1', land: '#ffffff', border: '#b3bdca', borderZ: '#98a4b4',
@@ -417,7 +419,7 @@ export default function Globe() {
             m?.flyTo({ padding: desiredPadding(true), center: [pl.lon, pl.lat], zoom: Math.max(m.getZoom(), 6), essential: true, duration: 1600 });
           }
         });
-        const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([place.lon, place.lat]).addTo(map);
+        const marker = new maplibregl.Marker({ element: el, anchor: 'bottom', offset: MARKER_POLE_OFFSET }).setLngLat([place.lon, place.lat]).addTo(map);
         rec = { marker, el, thumbKey: null, color: '', name: '' };
         markers.current.set(place.id, rec);
       }

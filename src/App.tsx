@@ -4,6 +4,7 @@ import Globe from './components/Globe';
 import Sidebar from './components/Sidebar';
 import PlacePanel from './components/PlacePanel';
 import CountryGallery from './components/CountryGallery';
+import WindowControls from './components/WindowControls';
 import SettingsDialog from './components/SettingsDialog';
 
 export default function App() {
@@ -17,6 +18,7 @@ export default function App() {
       <Sidebar onOpenSettings={() => setSettingsOpen(true)} />
       <PlacePanel />
       <CountryGallery />
+      <WindowControls />
       <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </div>
   );

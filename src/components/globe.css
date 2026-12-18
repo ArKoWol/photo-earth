@@ -2,7 +2,7 @@
 .globe .maplibregl-canvas { outline: none; }
 
 .pe-marker { width: 26px; height: 34px; cursor: pointer; }
-.pe-marker-inner { position: relative; width: 26px; height: 34px; transform-origin: 50% 100%; transition: transform .15s ease; }
+.pe-marker-inner { position: relative; width: 26px; height: 34px; transform-origin: 4px 100%; transition: transform .15s ease; }
 .pe-marker:hover .pe-marker-inner { transform: scale(1.12); }
 .pe-marker.selected .pe-marker-inner { transform: scale(1.2); }
 .pe-marker-flag { filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.3)); line-height: 0; }
@@ -23,6 +23,7 @@
 .pe-marker:hover .pe-marker-pill, .pe-marker.selected .pe-marker-pill { opacity: 1; transform: translateX(-50%); }
 
 .pe-ghost { position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; line-height: 0; will-change: transform; }
+.pe-ghost.snapped { transition: transform .09s ease-out; }
 .pe-ghost.returning { transition: transform .28s cubic-bezier(.5,0,.3,1); }
 .pe-ghost-flag {
   transform-origin: 4.6px 38px;
