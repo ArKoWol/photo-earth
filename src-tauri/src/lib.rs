@@ -54,6 +54,12 @@ fn apply_fullscreen(app: &AppHandle, enable: bool) {
     let Some(win) = app.get_webview_window("main") else { return };
     if win.set_simple_fullscreen(enable).is_ok() {
         IS_FULLSCREEN.store(enable, Ordering::SeqCst);
+        // leaving simple full screen restores the window's style mask, which recreates the
+        // traffic-light buttons: re-attach the green button to our full screen
+        #[cfg(target_os = "macos")]
+        if !enable {
+            hook_zoom_button(app);
+        }
         let _ = app.emit(FULLSCREEN_EVENT, current_state(app));
     }
 }

@@ -179,6 +179,8 @@ function fillExpression(lib: Library, theme: Theme): any {
 function visitedBorder(lib: Library): { codes: string[]; color: any } {
   const codes: string[] = [];
   for (const p of lib.places) if (!codes.includes(p.country)) codes.push(p.country);
+  // a `match` with zero cases is an invalid expression (setPaintProperty would reject it and keep the stale colors)
+  if (!codes.length) return { codes, color: 'rgba(0,0,0,0)' };
   const color: any[] = ['match', ['get', 'code']];
   for (const c of codes) color.push(c, countryColor(lib, c));
   color.push('rgba(0,0,0,0)');
@@ -246,18 +248,33 @@ export default function Globe() {
     const halo = document.createElement('div');
     halo.className = 'globe-halo';
     container.prepend(halo);
+    // Globe limb = points 89.5° (great-circle) away from the view center in 4 directions; they are always on
+    // the visible side, unlike antipodal/polar points, which project to bogus spots when zoomed in or at the equator.
+    const DEG = Math.PI / 180;
+    const LIMB = 89.5 * DEG;
+    const limbPoint = (lat: number, lng: number, bearing: number): [number, number] => {
+      const φ1 = lat * DEG, λ1 = lng * DEG, θ = bearing * DEG;
+      const φ2 = Math.asin(Math.sin(φ1) * Math.cos(LIMB) + Math.cos(φ1) * Math.sin(LIMB) * Math.cos(θ));
+      const λ2 = λ1 + Math.atan2(Math.sin(θ) * Math.sin(LIMB) * Math.cos(φ1), Math.cos(LIMB) - Math.sin(φ1) * Math.sin(φ2));
+      return [((λ2 / DEG + 540) % 360) - 180, Math.max(-90, Math.min(90, φ2 / DEG))];
+    };
     const syncHalo = () => {
-      const c = map.getCenter();
-      const a = map.project([c.lng + 180, 90 - c.lat]);
-      const b = map.project([c.lng, c.lat > 0 ? c.lat - 90 : c.lat + 90]);
-      const r = Math.hypot(a.x - b.x, a.y - b.y) / 2;
-      const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
-      if (!Number.isFinite(r) || r < 20 || r > 1500 || map.getZoom() > 5) { halo.style.display = 'none'; return; }
-      const size = r * 3;
-      halo.style.display = 'block';
-      halo.style.width = halo.style.height = `${size}px`;
-      halo.style.transform = `translate(${cx - size / 2}px, ${cy - size / 2}px)`;
-      halo.style.opacity = String(Math.min(1, Math.max(0, 5 - map.getZoom())));
+      try {
+        const z = map.getZoom();
+        if (z > 4.5) { halo.style.display = 'none'; return; }
+        const c = map.getCenter();
+        const [n, e, s, w] = [0, 90, 180, 270].map((b) => map.project(limbPoint(c.lat, c.lng, b)));
+        const r = (Math.hypot(n.x - s.x, n.y - s.y) + Math.hypot(e.x - w.x, e.y - w.y)) / 4;
+        const cx = (n.x + s.x) / 2, cy = (n.y + s.y) / 2;
+        if (!Number.isFinite(r) || r < 20 || r > 1500) { halo.style.display = 'none'; return; }
+        const size = r * 3;
+        halo.style.display = 'block';
+        halo.style.width = halo.style.height = `${size}px`;
+        halo.style.transform = `translate(${cx - size / 2}px, ${cy - size / 2}px)`;
+        halo.style.opacity = String(Math.min(1, Math.max(0, 4.5 - z)));
+      } catch {
+        halo.style.display = 'none';
+      }
     };
     map.on('render', syncHalo);
     map.on('load', () => { loadedMap.current = map; setLoaded(true); });
@@ -328,10 +345,12 @@ export default function Globe() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || loadedMap.current !== map) return;
-    map.setPaintProperty(COUNTRIES_FILL, 'fill-color', fillExpression(lib, theme));
     const vb = visitedBorder(lib);
-    map.setFilter('countries-visited-border', ['in', ['get', 'code'], ['literal', vb.codes]]);
-    map.setPaintProperty('countries-visited-border', 'line-color', vb.color);
+    // each step isolated so one failure can never leave the others stale
+    const attempt = (fn: () => void) => { try { fn(); } catch (err) { console.warn('country paint', err); } };
+    attempt(() => map.setPaintProperty(COUNTRIES_FILL, 'fill-color', fillExpression(lib, theme)));
+    attempt(() => map.setFilter('countries-visited-border', ['in', ['get', 'code'], ['literal', vb.codes]]));
+    attempt(() => map.setPaintProperty('countries-visited-border', 'line-color', vb.color));
   }, [loaded, theme, lib.places, lib.countries]);
 
   // theme-dependent paint (live, no style rebuild)
@@ -376,6 +395,7 @@ export default function Globe() {
     const live = new Set<string>();
     for (const place of lib.places) {
       live.add(place.id);
+      try {
       const color = countryColor(lib, place.country);
       const shown = placeDisplayName(place, lang);
       const first = lib.photos
@@ -425,6 +445,7 @@ export default function Globe() {
           }).catch(() => { /* ignore */ });
         }
       }
+      } catch (err) { console.warn('marker sync', err); }
     }
     for (const [id, rec] of markers.current) {
       if (!live.has(id)) { rec.marker.remove(); markers.current.delete(id); }

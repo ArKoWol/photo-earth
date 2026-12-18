@@ -10,7 +10,8 @@ export interface Library {
     /** UI + map label language; default 'en' */
     lang?: Lang;
   };
-  countries: Record<CountryCode, { color?: string }>;
+  /** color = user's own pick; auto = random color assigned when the country got its first pin */
+  countries: Record<CountryCode, { color?: string; auto?: string }>;
   places: Place[];
   photos: Photo[];
 }
@@ -57,7 +58,15 @@ export const COUNTRY_PALETTE = [
   '#E0A96D', // sand
 ];
 
-/** Automatic color for the n-th visited country (0-based visit order). */
+/** Random palette color, preferring ones not already used by other countries. */
+export function randomCountryColor(used: Iterable<string>): string {
+  const taken = new Set([...used].map((c) => c.toLowerCase()));
+  const free = COUNTRY_PALETTE.filter((c) => !taken.has(c.toLowerCase()));
+  const pool = free.length ? free : COUNTRY_PALETTE;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+/** Fallback color for the n-th visited country (0-based visit order) when none is stored. */
 export function autoCountryColor(visitIndex: number): string {
   const n = COUNTRY_PALETTE.length;
   return COUNTRY_PALETTE[((visitIndex % n) + n) % n];

@@ -5,6 +5,7 @@ import { cityName, countryName, loadCities, loadCountries, placeDisplayName, typ
 import { usePlaceAt } from '../lib/placement';
 import { fitBoundsPadded, startFlagDrag, FLAG_SVG, GHOST_COLOR } from '../lib/globe-bus';
 import { countryBBox } from '../lib/sidebar-geo';
+import { exitFullscreen, useIsFullscreen } from '../lib/fullscreen';
 import { useI18n } from '../i18n';
 import './sidebar.css';
 
@@ -33,6 +34,13 @@ function searchCities(fc: CitiesFC, q: string): Hit[] {
   return [...exact, ...starts, ...contains].slice(0, 8);
 }
 
+const ExitFullscreenIcon = () => (
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M14 10l7-7M14 10V4.5M14 10h5.5" />
+    <path d="M10 14l-7 7M10 14v5.5M10 14H4.5" />
+  </svg>
+);
+
 const GearIcon = () => (
   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
     <circle cx="12" cy="12" r="3.1" />
@@ -49,6 +57,7 @@ export default function Sidebar({ onOpenSettings }: { onOpenSettings(): void }) 
   const [cities, setCities] = useState<CitiesFC | null>(null);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
+  const fullscreen = useIsFullscreen();
   const flagRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -86,6 +95,18 @@ export default function Sidebar({ onOpenSettings }: { onOpenSettings(): void }) 
       <header className="sb-head">
         <div className="sb-head-row">
           <h1 className="sidebar-title">Photo Earth</h1>
+          <div className="sb-head-btns">
+          {fullscreen && (
+            <button
+              type="button"
+              className="sb-flagbtn sb-exitfs"
+              title={t('sidebar.exitFullscreen')}
+              aria-label={t('sidebar.exitFullscreen')}
+              onClick={() => { void exitFullscreen(); }}
+            >
+              <ExitFullscreenIcon />
+            </button>
+          )}
           <div
             ref={flagRef}
             className="sb-flagbtn"
@@ -95,6 +116,7 @@ export default function Sidebar({ onOpenSettings }: { onOpenSettings(): void }) 
             onPointerDown={(e) => { if (e.button === 0) startFlagDrag(e, flagRef.current); }}
           >
             <span className="sb-flagbtn-icon" dangerouslySetInnerHTML={{ __html: FLAG_SVG(GHOST_COLOR) }} />
+          </div>
           </div>
         </div>
         <p className="sb-sub">

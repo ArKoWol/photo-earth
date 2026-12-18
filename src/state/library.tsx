@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { autoCountryColor, emptyLibrary, type Lang, type CountryCode, type Library, type Photo, type Place } from '../types';
+import { autoCountryColor, randomCountryColor, emptyLibrary, type Lang, type CountryCode, type Library, type Photo, type Place } from '../types';
 import { getStore } from '../store';
 import { importPhotos } from '../lib/photos';
 
@@ -73,7 +73,14 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     loaded,
     addPlace(p) {
       const place: Place = { ...p, id: p.id ?? crypto.randomUUID(), createdAt: p.createdAt ?? new Date().toISOString() };
-      mutate((l) => ({ ...l, places: [...l.places, place] }));
+      mutate((l) => {
+        let countries = l.countries;
+        if (!countries[place.country]?.auto) {
+          const used = visitedCountries(l).map((c) => countryColor(l, c));
+          countries = { ...countries, [place.country]: { ...countries[place.country], auto: randomCountryColor(used) } };
+        }
+        return { ...l, countries, places: [...l.places, place] };
+      });
       return place;
     },
     updatePlace(id, patch) {
@@ -111,6 +118,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       mutate((l) => {
         const countries = { ...l.countries };
         if (color) countries[code] = { ...countries[code], color };
+        else if (countries[code]?.auto) countries[code] = { auto: countries[code].auto };
         else delete countries[code];
         return { ...l, countries };
       });
@@ -159,8 +167,9 @@ export function photosForCountry(lib: Library, code: CountryCode): Photo[] {
 }
 
 export function countryColor(lib: Library, code: CountryCode): string {
-  const override = lib.countries[code]?.color;
-  if (override) return override;
+  const stored = lib.countries[code];
+  if (stored?.color) return stored.color;
+  if (stored?.auto) return stored.auto;
   const i = visitedCountries(lib).indexOf(code);
   return autoCountryColor(i < 0 ? visitedCountries(lib).length : i);
 }

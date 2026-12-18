@@ -170,6 +170,11 @@ function waveFlagSvg(color: string, animate: boolean) {
 }
 export const GHOST_COLOR = '#e5484d';
 
+/** Remove a node after its animation, with a timeout fallback in case animationend never fires. */
+function removeLater(ms: number, ...els: HTMLElement[]) {
+  window.setTimeout(() => { for (const el of els) el.remove(); }, ms);
+}
+
 /** Plant animation (bounce + ripple) at a client point, then clean up. */
 function plantAt(x: number, y: number) {
   const ring = document.createElement('div');
@@ -181,16 +186,18 @@ function plantAt(x: number, y: number) {
   flag.style.transform = `translate(${x - FOOT_X}px, ${y - FOOT_Y}px)`;
   flag.innerHTML = `<div class="pe-planted-in">${waveFlagSvg(GHOST_COLOR, false)}</div>`;
   document.body.append(ring, flag);
-  window.setTimeout(() => { ring.remove(); flag.remove(); }, 650);
+  removeLater(650, ring, flag);
 }
 
 let dragging = false;
+let activeCleanup: (() => void) | null = null;
 
 export function startFlagDrag(
   e: { clientX: number; clientY: number; preventDefault(): void },
   origin?: HTMLElement | null,
 ) {
-  if (dragging) return;
+  // a stuck/previous drag is torn down instead of blocking (or stacking with) the new one
+  if (dragging) activeCleanup?.();
   dragging = true;
   e.preventDefault();
   const ghost = document.createElement('div');
@@ -202,30 +209,33 @@ export function startFlagDrag(
   document.body.classList.add('pe-dragging');
   origin?.classList.add('lifted');
 
-  let x = e.clientX, y = e.clientY, raf = 0;
+  let x = e.clientX, y = e.clientY, raf = 0, done = false;
   const place = () => { ghost.style.transform = `translate(${x - FOOT_X}px, ${y - FOOT_Y}px)`; };
   place();
 
   const update = () => {
     raf = 0;
-    place();
-    const t = findTarget(x, y).target;
-    if (t && t.cityId !== undefined) {
-      setHighlight(t.lon, t.lat);
-      label.textContent = t.name;
-      label.classList.add('show');
-    } else {
-      clearHighlight();
-      label.classList.remove('show');
-    }
+    if (done) return;
+    try {
+      place();
+      const t = findTarget(x, y).target;
+      if (t && t.cityId !== undefined) {
+        setHighlight(t.lon, t.lat);
+        label.textContent = t.name;
+        label.classList.add('show');
+      } else {
+        clearHighlight();
+        label.classList.remove('show');
+      }
+    } catch (err) { console.warn('flag drag update', err); }
   };
-  const schedule = () => { if (!raf) raf = requestAnimationFrame(update); };
+  const schedule = () => { if (!raf && !done) raf = requestAnimationFrame(update); };
   update();
 
   const flyBack = () => {
     // return into the origin circle
     const r = origin?.getBoundingClientRect();
-    if (!r) { ghost.remove(); return; }
+    if (!r) { ghost.remove(); origin?.classList.remove('lifted'); return; }
     label.classList.remove('show');
     ghost.classList.add('returning');
     ghost.style.transform = `translate(${r.left + r.width / 2 - FOOT_X}px, ${r.top + r.height / 2 + 4}px)`;
@@ -233,37 +243,75 @@ export function startFlagDrag(
     window.setTimeout(() => { ghost.remove(); origin?.classList.remove('lifted'); }, 300);
   };
 
-  const finish = (drop: boolean) => {
+  /** Idempotent teardown of everything the drag installed (listeners, body class, highlight, state). */
+  const teardown = () => {
+    if (done) return;
+    done = true;
     window.removeEventListener('pointermove', onMove);
     window.removeEventListener('pointerup', onUp);
     window.removeEventListener('pointercancel', onCancel);
+    window.removeEventListener('lostpointercapture', onCancel);
+    window.removeEventListener('blur', onCancel);
     window.removeEventListener('keydown', onKey);
+    document.removeEventListener('visibilitychange', onHidden);
     if (raf) cancelAnimationFrame(raf);
+    raf = 0;
     document.body.classList.remove('pe-dragging');
-    clearHighlight();
+    try { clearHighlight(); } catch { /* map may be gone */ }
     dragging = false;
-    const r = drop ? findTarget(x, y) : null;
-    if (!r || !r.overMap) { flyBack(); return; }
-    if (!r.target) { toast(tr('globe.noCountry')); flyBack(); return; }
-    // plant at the snapped city (or the drop point)
-    let px = x, py = y;
-    const map = bus.map;
-    if (map && r.target.cityId !== undefined) {
-      const rect = map.getContainer().getBoundingClientRect();
-      const p = map.project([r.target.lon, r.target.lat]);
-      px = rect.left + p.x; py = rect.top + p.y;
-    }
+    if (activeCleanup === abort) activeCleanup = null;
+  };
+  /** Hard abort: no animation, no drop. */
+  const abort = () => {
+    teardown();
     ghost.remove();
     origin?.classList.remove('lifted');
-    plantAt(px, py);
-    bus.onDrop?.(r.target);
+  };
+  activeCleanup = abort;
+
+  const finish = (drop: boolean) => {
+    if (done) return;
+    let target: PlaceTarget | null = null;
+    try {
+      teardown();
+      const r = drop ? findTarget(x, y) : null;
+      if (!r || !r.overMap) { flyBack(); return; }
+      if (!r.target) { toast(tr('globe.noCountry')); flyBack(); return; }
+      target = r.target;
+      // plant at the snapped city (or the drop point)
+      let px = x, py = y;
+      const map = bus.map;
+      if (map && target.cityId !== undefined) {
+        const rect = map.getContainer().getBoundingClientRect();
+        const p = map.project([target.lon, target.lat]);
+        px = rect.left + p.x; py = rect.top + p.y;
+      }
+      ghost.remove();
+      origin?.classList.remove('lifted');
+      plantAt(px, py);
+    } catch (err) {
+      console.error('flag drag finish', err);
+      ghost.remove();
+      origin?.classList.remove('lifted');
+    } finally {
+      // safety net: whatever happened above, nothing of the drag may stay behind except a pending flyBack
+      document.body.classList.remove('pe-dragging');
+      dragging = false;
+    }
+    if (target) {
+      try { bus.onDrop?.(target); } catch (err) { console.error('flag drop', err); }
+    }
   };
   const onMove = (ev: PointerEvent) => { x = ev.clientX; y = ev.clientY; schedule(); };
   const onUp = (ev: PointerEvent) => { x = ev.clientX; y = ev.clientY; finish(true); };
   const onCancel = () => finish(false);
+  const onHidden = () => { if (document.hidden) finish(false); };
   const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape') finish(false); };
   window.addEventListener('pointermove', onMove);
   window.addEventListener('pointerup', onUp);
   window.addEventListener('pointercancel', onCancel);
+  window.addEventListener('lostpointercapture', onCancel);
+  window.addEventListener('blur', onCancel);
   window.addEventListener('keydown', onKey);
+  document.addEventListener('visibilitychange', onHidden);
 }

@@ -34,13 +34,24 @@ const NAME_EN_OVERRIDE = {
   USA: 'United States', USG: 'Guantanamo Bay', VEN: 'Venezuela', VIR: 'U.S. Virgin Islands',
   VNM: 'Vietnam', WSB: 'Akrotiri',
 };
+// Enclaves/bases Natural Earth draws as separate units inside a country: fold them into the host so a
+// visited country is filled without "holes" (e.g. Baikonur inside Kazakhstan).
+const MERGE_INTO = { KAB: 'KAZ', BRI: 'BRA', USG: 'CUB', ESB: 'CYP', WSB: 'CYP', CNM: 'CYP' };
+
 fs.mkdirSync(work, { recursive: true });
 
 const raw = JSON.parse(fs.readFileSync(path.join(src, 'ne_10m_admin_0_countries.geojson'), 'utf8'));
 const byCode = new Map();
 const labels = new Map();
+const pendingMerge = new Map();
 for (const f of raw.features) {
   const p = f.properties;
+  const host = MERGE_INTO[p.ADM0_A3];
+  if (host) {
+    const geoms = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+    (pendingMerge.get(host) ?? pendingMerge.set(host, []).get(host)).push(...geoms);
+    continue;
+  }
   const code = p.ADM0_A3;
   const props = {
     code,
@@ -60,6 +71,7 @@ for (const f of raw.features) {
   if (prev) prev.geoms.push(...geoms); // dedupe by merging parts
   else byCode.set(code, { props, geoms });
 }
+for (const [host, geoms] of pendingMerge) byCode.get(host)?.geoms.push(...geoms);
 const slim = {
   type: 'FeatureCollection',
   features: [...byCode.values()].map(({ props, geoms }) => ({
@@ -70,6 +82,7 @@ const slim = {
 const inFile = path.join(work, 'countries-slim.geojson');
 fs.writeFileSync(inFile, JSON.stringify(slim));
 execFileSync('npx', ['-y', 'mapshaper', inFile, '-simplify', '35%', 'keep-shapes',
+  '-dissolve', 'code', 'copy-fields=iso2,name_ru,name_en',
   '-o', path.resolve(out), 'format=geojson', 'precision=0.0001'], { stdio: 'inherit', cwd: work });
 console.log('countries written:', out);
 
