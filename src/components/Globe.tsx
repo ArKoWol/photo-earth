@@ -435,6 +435,7 @@ export default function Globe() {
       if (rec.color !== color) {
         rec.color = color;
         rec.el.querySelector('.pe-marker-flag')!.innerHTML = FLAG_SVG(color);
+        rec.el.style.setProperty('--pin-color', color);
       }
       if (rec.name !== shown) {
         rec.name = shown;
@@ -443,15 +444,20 @@ export default function Globe() {
       if (rec.thumbKey !== thumbKey) {
         rec.thumbKey = thumbKey;
         const thumbEl = rec.el.querySelector<HTMLElement>('.pe-marker-thumb')!;
+        // A pin without photos is a flag; once it has photos it becomes a round preview of the first one.
+        const r = rec;
+        const setPhotoMode = (on: boolean) => {
+          r.el.classList.toggle('has-photo', on);
+          r.marker.setOffset(on ? [0, 0] : MARKER_POLE_OFFSET);
+        };
         if (!thumbKey) {
-          thumbEl.style.display = 'none';
           thumbEl.style.backgroundImage = '';
+          setPhotoMode(false);
         } else {
-          const r = rec;
           store.photoUrl(thumbKey).then((url) => {
             if (r.thumbKey !== thumbKey) return;
             thumbEl.style.backgroundImage = `url("${url}")`;
-            thumbEl.style.display = 'block';
+            setPhotoMode(true);
           }).catch(() => { /* ignore */ });
         }
       }

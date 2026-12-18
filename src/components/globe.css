@@ -10,12 +10,25 @@
 .pe-marker.selected .pe-marker-inner { transform: scale(1.2); }
 .pe-marker-flag { filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.3)); line-height: 0; }
 .pe-marker.selected .pe-marker-flag { filter: drop-shadow(0 0 4px rgba(59,130,196,.9)); }
-.pe-marker-thumb {
-  display: none; position: absolute; left: 20px; top: -4px;
-  width: 20px; height: 20px; border-radius: 50%;
-  background: var(--border) center / cover no-repeat; border: 2px solid var(--surface);
-  box-shadow: 0 1px 4px rgba(0,0,0,.35);
+/* Pin with photos: a round preview of the first photo with a small tail pointing at the city. */
+.pe-marker-thumb { display: none; }
+.pe-marker.has-photo { width: 36px; height: 44px; }
+.pe-marker.has-photo .pe-marker-inner { width: 36px; height: 44px; transform-origin: 50% 100%; }
+.pe-marker.has-photo .pe-marker-flag { display: none; }
+.pe-marker.has-photo .pe-marker-thumb {
+  display: block; position: absolute; left: 0; top: 0; box-sizing: border-box;
+  width: 36px; height: 36px; border-radius: 50%;
+  background: var(--border) center / cover no-repeat; border: 2.5px solid var(--pin-color, var(--surface));
+  box-shadow: 0 2px 6px rgba(0,0,0,.4);
 }
+.pe-marker.has-photo .pe-marker-inner::after {
+  content: ''; position: absolute; left: 50%; bottom: 0; transform: translateX(-50%);
+  border: 5px solid transparent; border-bottom: 0; border-top: 9px solid var(--pin-color, var(--surface));
+  filter: drop-shadow(0 1px 1px rgba(0,0,0,.3));
+}
+.pe-marker.has-photo.selected .pe-marker-thumb { box-shadow: 0 0 0 3px rgba(59,130,196,.55), 0 2px 8px rgba(0,0,0,.45); }
+.pe-marker.has-photo .pe-marker-pill { left: 18px; }
+
 .pe-marker-pill {
   position: absolute; left: 13px; bottom: 100%; margin-bottom: 4px;
   transform: translateX(-50%) translateY(2px); white-space: nowrap;
