@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { autoCountryColor, randomCountryColor, emptyLibrary, type Lang, type CountryCode, type Library, type Photo, type Place } from '../types';
 import { getStore } from '../store';
-import { importPhotos, storageInfo, type StorageInfo } from '../lib/photos';
+import { importPhotos, storageInfo, type ImportResult, type StorageInfo } from '../lib/photos';
 
 export interface LibraryApi {
   lib: Library;
@@ -9,7 +9,7 @@ export interface LibraryApi {
   addPlace(p: Omit<Place, 'id' | 'createdAt'> & Partial<Pick<Place, 'id' | 'createdAt'>>): Place;
   updatePlace(id: string, patch: Partial<Omit<Place, 'id'>>): void;
   deletePlace(id: string): void;
-  addPhotos(placeId: string, files: File[]): Promise<Photo[]>;
+  addPhotos(placeId: string, files: File[], onEach?: (ok: boolean) => void): Promise<ImportResult>;
   updatePhoto(id: string, patch: Partial<Omit<Photo, 'id'>>): void;
   /** Photo count and bytes used by stored photos and thumbs. */
   storageInfo(): Promise<StorageInfo>;
@@ -97,10 +97,10 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       }));
       for (const ph of doomed) void store.deletePhoto(ph);
     },
-    async addPhotos(placeId, files) {
-      const photos = await importPhotos(store, placeId, files);
-      if (photos.length) mutate((l) => ({ ...l, photos: [...l.photos, ...photos] }));
-      return photos;
+    async addPhotos(placeId, files, onEach) {
+      const res = await importPhotos(store, placeId, files, onEach);
+      if (res.photos.length) mutate((l) => ({ ...l, photos: [...l.photos, ...res.photos] }));
+      return res;
     },
     updatePhoto(id, patch) {
       mutate((l) => ({ ...l, photos: l.photos.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));

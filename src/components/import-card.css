@@ -1,0 +1,15 @@
+.import-card {
+  position: fixed; left: 50%; bottom: 24px; z-index: 1500; width: 320px; max-width: calc(100vw - 32px);
+  transform: translate(-50%, 0); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px;
+  background: var(--surface-glass); border: 1px solid var(--border); border-radius: 12px;
+  backdrop-filter: blur(14px); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.3); color: var(--text);
+  opacity: 0; transition: opacity .3s, transform .3s; pointer-events: none;
+}
+.import-card.show { opacity: 1; }
+.import-title { font-size: 12px; font-weight: 600; color: var(--text-muted); text-transform: none; }
+.import-line { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.import-place { color: var(--text-muted); }
+.import-card .bar { height: 5px; background: var(--p-bar); border-radius: 3px; overflow: hidden; position: relative; }
+.import-card .bar i { display: block; height: 100%; background: var(--accent); transition: width .2s; }
+.import-card .bar.indeterminate i { position: absolute; width: 40%; transition: none; animation: import-slide 1.2s ease-in-out infinite; }
+@keyframes import-slide { from { left: -40%; } to { left: 100%; } }

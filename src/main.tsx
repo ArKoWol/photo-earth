@@ -4,6 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './styles.css';
 import App from './App';
 import { LibraryProvider } from './state/library';
+import { ImportProvider } from './state/import';
 import { UiProvider } from './state/ui';
 import { I18nProvider } from './i18n';
 import { initFullscreen } from './lib/fullscreen';
@@ -31,7 +32,9 @@ createRoot(document.getElementById('root')!).render(
     <LibraryProvider>
       <I18nProvider>
         <UiProvider>
-          <App />
+          <ImportProvider>
+            <App />
+          </ImportProvider>
         </UiProvider>
       </I18nProvider>
     </LibraryProvider>

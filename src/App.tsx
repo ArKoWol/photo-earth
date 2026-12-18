@@ -5,6 +5,7 @@ import Sidebar from './components/Sidebar';
 import PlacePanel from './components/PlacePanel';
 import CountryGallery from './components/CountryGallery';
 import WindowControls from './components/WindowControls';
+import ImportCard from './components/ImportCard';
 import SettingsDialog from './components/SettingsDialog';
 
 export default function App() {
@@ -19,6 +20,7 @@ export default function App() {
       <PlacePanel />
       <CountryGallery />
       <WindowControls />
+      <ImportCard />
       <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </div>
   );

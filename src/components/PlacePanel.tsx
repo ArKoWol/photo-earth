@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { countryColor, photosForPlace, useLibrary } from '../state/library';
 import { useUi } from '../state/ui';
+import { useImport } from '../state/import';
 import { countryName } from '../lib/geo';
 import { useI18n } from '../i18n';
 import PhotoGrid, { sortPhotos, statsLine } from './PhotoGrid';
@@ -21,14 +22,14 @@ export default function PlacePanel() {
 }
 
 function Panel({ placeId, onClose }: { placeId: string; onClose: () => void }) {
-  const { lib, updatePlace, deletePlace, addPhotos } = useLibrary();
+  const { lib, updatePlace, deletePlace } = useLibrary();
+  const { importFiles, pickerOpened, pickerCancelled } = useImport();
   const { selectPlace } = useUi();
   const { t, locale } = useI18n();
   const place = lib.places.find((p) => p.id === placeId)!;
   const [name, setName] = useState(place.name);
   const [newestFirst, setNewestFirst] = useState(false);
   const [viewer, setViewer] = useState<number | null>(null);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [dragging, setDragging] = useState(false);
   const dragDepth = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -49,36 +50,13 @@ function Panel({ placeId, onClose }: { placeId: string; onClose: () => void }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const importing = useRef(false);
-  // Pending files, each tagged with the place it was queued for so switching places mid-import can't misfile them.
-  const queue = useRef<{ placeId: string; file: File }[]>([]);
-  const importFiles = useCallback(async (list: File[]) => {
-    const files = list.filter(isImageFile);
-    if (!files.length) return;
-    queue.current.push(...files.map((file) => ({ placeId, file })));
-    if (importing.current) {
-      // A loop is already draining the queue; just grow the progress total.
-      setProgress((p) => (p ? { done: p.done, total: p.total + files.length } : p));
-      return;
-    }
-    importing.current = true;
-    setProgress({ done: 0, total: files.length });
-    try {
-      const CHUNK = 4;
-      while (queue.current.length) {
-        const pid = queue.current[0].placeId;
-        const chunk: File[] = [];
-        while (chunk.length < CHUNK && queue.current.length && queue.current[0].placeId === pid) {
-          chunk.push(queue.current.shift()!.file);
-        }
-        try { await addPhotos(pid, chunk); } catch (e) { console.error('import failed', e); }
-        setProgress((p) => (p ? { done: p.done + chunk.length, total: p.total } : p));
-      }
-    } finally {
-      importing.current = false;
-      setProgress(null);
-    }
-  }, [addPhotos, placeId]);
+  useEffect(() => {
+    const el = fileInput.current;
+    el?.addEventListener('cancel', pickerCancelled);
+    return () => el?.removeEventListener('cancel', pickerCancelled);
+  }, [pickerCancelled]);
+
+  const openPicker = () => { pickerOpened(); fileInput.current?.click(); };
 
   const commitName = () => {
     const v = name.trim();
@@ -99,7 +77,7 @@ function Panel({ placeId, onClose }: { placeId: string; onClose: () => void }) {
     e.preventDefault();
     dragDepth.current = 0;
     setDragging(false);
-    void importFiles(Array.from(e.dataTransfer.files));
+    void importFiles(placeId, Array.from(e.dataTransfer.files));
   };
 
   const remove = async () => {
@@ -130,24 +108,18 @@ function Panel({ placeId, onClose }: { placeId: string; onClose: () => void }) {
         <div className="panel-country"><span className="dot" style={{ background: color }} />{countryName(place.country)}</div>
         <div className="panel-stats">{asc.length ? statsLine(asc, t, locale) : t('panel.noPhotos')}</div>
         <div className="panel-actions">
-          <button className="btn primary" onClick={() => fileInput.current?.click()}>{t('panel.addPhotos')}</button>
+          <button className="btn primary" onClick={openPicker}>{t('panel.addPhotos')}</button>
           {asc.length > 1 && (
             <button className="btn" onClick={() => setNewestFirst((v) => !v)}>{newestFirst ? t('panel.sortNewest') : t('panel.sortOldest')}</button>
           )}
           <button className="btn danger" onClick={remove}>{t('panel.deletePlace')}</button>
         </div>
-        <input ref={fileInput} type="file" multiple accept="image/*,.heic,.heif" hidden
-          onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; void importFiles(f); }} />
-        {progress && (
-          <div className="panel-progress">
-            <div>{t('panel.importing', { done: Math.min(progress.done + 1, progress.total), total: progress.total })}</div>
-            <div className="bar"><i style={{ width: `${(progress.done / progress.total) * 100}%` }} /></div>
-          </div>
-        )}
+        <input ref={fileInput} type="file" multiple accept="image/*" hidden
+          onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; void importFiles(placeId, f); }} />
       </header>
       <div className="panel-body">
         {asc.length === 0 ? (
-          <button className="dropzone" onClick={() => fileInput.current?.click()}>
+          <button className="dropzone" onClick={openPicker}>
             {t('panel.dropzone')}
           </button>
         ) : (

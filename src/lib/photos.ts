@@ -87,10 +87,17 @@ async function prepare(file: Blob & { name?: string }, ext: string, withThumb: b
   }
 }
 
-export async function importPhotos(store: Store, placeId: string, files: File[]): Promise<Photo[]> {
+export interface ImportResult { photos: Photo[]; failed: number }
+
+/** Import files one by one; `onEach(ok)` fires after every file and the event loop is yielded so the UI can repaint. */
+export async function importPhotos(
+  store: Store, placeId: string, files: File[], onEach?: (ok: boolean) => void,
+): Promise<ImportResult> {
   const result: Photo[] = [];
+  let failed = 0;
   for (const file of files) {
     if (!isImage(file)) continue;
+    let ok = true;
     try {
       const exifDate = await readExifDate(file);
       const p = (await prepare(file, '', true))!;
@@ -110,10 +117,14 @@ export async function importPhotos(store: Store, placeId: string, files: File[])
         compact: true,
       });
     } catch (e) {
+      ok = false;
+      failed++;
       console.warn('Import failed for', file.name, e);
     }
+    onEach?.(ok);
+    await new Promise<void>((r) => setTimeout(r, 0));
   }
-  return result;
+  return { photos: result, failed };
 }
 
 export interface StorageInfo { count: number; bytes: number }
