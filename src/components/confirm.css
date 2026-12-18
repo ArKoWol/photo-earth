@@ -1,0 +1,15 @@
+.confirm-backdrop { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center;
+  background: rgba(10,14,20,0.35); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: fade-in .15s; }
+.confirm-card { width: 320px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px 20px 16px;
+  box-shadow: 0 20px 60px rgba(0,0,0,.35); text-align: center; animation: confirm-pop .18s cubic-bezier(.2,.9,.3,1.2); color: var(--text); color-scheme: dark; font-family: var(--font); user-select: none; }
+.confirm-card h2 { margin: 0 0 6px; font-size: 15px; font-weight: 650; }
+.confirm-card p { margin: 0 0 16px; font-size: 12.5px; line-height: 1.4; color: var(--text-muted); }
+.confirm-actions { display: flex; gap: 8px; margin-top: 12px; }
+.confirm-btn { flex: 1; border: 0; border-radius: 8px; padding: 8px 12px; font-size: 13px; background: var(--p-tint, rgba(128,128,128,.15)); }
+.confirm-btn:hover { background: var(--p-tint-hover, rgba(128,128,128,.25)); }
+.confirm-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.confirm-btn.primary { background: var(--accent); color: var(--p-on-accent, #fff); font-weight: 600; }
+.confirm-btn.primary.danger { background: var(--danger); color: #fff; }
+.confirm-btn.primary:hover { filter: brightness(1.08); }
+@keyframes confirm-pop { from { transform: scale(.94); opacity: 0; } to { transform: none; opacity: 1; } }
+:root[data-theme='light'] .confirm-card { color-scheme: light; }
