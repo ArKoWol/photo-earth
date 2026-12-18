@@ -1,16 +1,11 @@
 import { appDataDir, join } from '@tauri-apps/api/path';
 import { convertFileSrc } from '@tauri-apps/api/core';
-import { BaseDirectory, exists, mkdir, readTextFile, remove, rename, writeFile, writeTextFile } from '@tauri-apps/plugin-fs';
+import { BaseDirectory, exists, mkdir, readFile, readTextFile, stat, remove, rename, writeFile, writeTextFile } from '@tauri-apps/plugin-fs';
 import { emptyLibrary, type Library, type Photo } from '../types';
 import type { Store } from './Store';
 
 const LIB_FILE = 'library.json';
 const BASE = { baseDir: BaseDirectory.AppData };
-
-function extOf(name: string): string {
-  const m = /\.([A-Za-z0-9]{1,8})$/.exec(name);
-  return m ? m[1].toLowerCase() : 'bin';
-}
 
 export class TauriStore implements Store {
   private ready: Promise<void> | null = null;
@@ -44,13 +39,31 @@ export class TauriStore implements Store {
     await rename(tmp, LIB_FILE, { oldPathBaseDir: BaseDirectory.AppData, newPathBaseDir: BaseDirectory.AppData });
   }
 
-  async writePhoto(photoId: string, original: File, thumb: Blob): Promise<{ file: string; thumb: string }> {
+  async writePhoto(photoId: string, data: Blob, ext: string, thumb: Blob): Promise<{ file: string; thumb: string }> {
     await this.init();
-    const file = `photos/${photoId}.${extOf(original.name)}`;
+    const file = await this.putPhotoFile(photoId, data, ext);
     const thumbKey = `thumbs/${photoId}.jpg`;
-    await writeFile(file, new Uint8Array(await original.arrayBuffer()), BASE);
     await writeFile(thumbKey, new Uint8Array(await thumb.arrayBuffer()), BASE);
     return { file, thumb: thumbKey };
+  }
+
+  async putPhotoFile(photoId: string, data: Blob, ext: string): Promise<string> {
+    await this.init();
+    const key = `photos/${photoId}.${ext}`;
+    await writeFile(key, new Uint8Array(await data.arrayBuffer()), BASE);
+    return key;
+  }
+
+  async readPhoto(key: string): Promise<Blob> {
+    return new Blob([await readFile(key, BASE)]);
+  }
+
+  async removeFile(key: string): Promise<void> {
+    if (await exists(key, BASE)) await remove(key, BASE);
+  }
+
+  async fileSize(key: string): Promise<number> {
+    return (await stat(key, BASE)).size;
   }
 
   async photoUrl(key: string): Promise<string> {

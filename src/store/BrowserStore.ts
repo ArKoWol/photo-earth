@@ -52,10 +52,35 @@ export class BrowserStore implements Store {
     await this.put(META, 'library', JSON.parse(JSON.stringify(lib)));
   }
 
-  async writePhoto(photoId: string, original: File, thumb: Blob): Promise<{ file: string; thumb: string }> {
-    const file = `photos/${photoId}`;
+  async putPhotoFile(photoId: string, data: Blob, ext: string): Promise<string> {
+    const key = `photos/${photoId}.${ext}`;
+    await this.put(BLOBS, key, data);
+    return key;
+  }
+
+  async readPhoto(key: string): Promise<Blob> {
+    const blob = await this.get<Blob>(BLOBS, key);
+    if (!blob) throw new Error(`Blob not found: ${key}`);
+    return blob;
+  }
+
+  async removeFile(key: string): Promise<void> {
+    const db = await this.db();
+    await wrap(db.transaction(BLOBS, 'readwrite').objectStore(BLOBS).delete(key));
+    const u = this.urls.get(key);
+    if (u) {
+      URL.revokeObjectURL(u);
+      this.urls.delete(key);
+    }
+  }
+
+  async fileSize(key: string): Promise<number> {
+    return (await this.readPhoto(key)).size;
+  }
+
+  async writePhoto(photoId: string, data: Blob, ext: string, thumb: Blob): Promise<{ file: string; thumb: string }> {
+    const file = await this.putPhotoFile(photoId, data, ext);
     const thumbKey = `thumbs/${photoId}.jpg`;
-    await this.put(BLOBS, file, original);
     await this.put(BLOBS, thumbKey, thumb);
     return { file, thumb: thumbKey };
   }

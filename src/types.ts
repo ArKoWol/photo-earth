@@ -37,6 +37,8 @@ export interface Photo {
   width: number;
   height: number;
   addedAt: string;
+  /** Stored as a viewing copy (≤3072 px JPEG, or the original kept because it was smaller). */
+  compact?: boolean;
 }
 
 /**
