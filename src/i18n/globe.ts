@@ -1,0 +1,41 @@
+import type { Dict } from './index';
+
+// Owned by the globe agent. Same keys in en and ru.
+export const globe: { en: Dict; ru: Dict } = {
+  en: {
+    'sidebar.countries': { one: '{n} country', other: '{n} countries' },
+    'sidebar.cities': { one: '{n} city', other: '{n} cities' },
+    'sidebar.photos': { one: '{n} photo', other: '{n} photos' },
+    'sidebar.search': 'Find a city',
+    'sidebar.searchNone': 'Nothing found',
+    'sidebar.flagTip': 'Drag onto a city',
+    'sidebar.myCountries': 'My countries',
+    'sidebar.empty': 'No pins yet. Find a city in search or drag the flag onto the globe — the country gets colored, and you can add photos to the city.',
+    'sidebar.countryColor': 'Country color',
+    'sidebar.resetColor': 'Reset to automatic color',
+    'sidebar.reset': 'reset',
+    'sidebar.allPhotos': 'All photos',
+    'sidebar.allPhotosTip': 'All photos of this country',
+    'sidebar.settings': 'Settings',
+    'globe.newPlace': 'New pin',
+    'globe.noCountry': 'No country here',
+  },
+  ru: {
+    'sidebar.countries': { one: '{n} страна', few: '{n} страны', many: '{n} стран', other: '{n} страны' },
+    'sidebar.cities': { one: '{n} город', few: '{n} города', many: '{n} городов', other: '{n} города' },
+    'sidebar.photos': { one: '{n} фото', few: '{n} фото', many: '{n} фото', other: '{n} фото' },
+    'sidebar.search': 'Найти город',
+    'sidebar.searchNone': 'Ничего не найдено',
+    'sidebar.flagTip': 'Перетащи на город',
+    'sidebar.myCountries': 'Мои страны',
+    'sidebar.empty': 'Пока ни одной метки. Найди город в поиске или перетащи флажок на глобус — страна окрасится, а к городу можно добавить фото.',
+    'sidebar.countryColor': 'Цвет страны',
+    'sidebar.resetColor': 'Вернуть автоматический цвет',
+    'sidebar.reset': 'сбросить',
+    'sidebar.allPhotos': 'Все фото',
+    'sidebar.allPhotosTip': 'Все фото страны',
+    'sidebar.settings': 'Настройки',
+    'globe.newPlace': 'Новая метка',
+    'globe.noCountry': 'Тут нет страны',
+  },
+};

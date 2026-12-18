@@ -23,6 +23,17 @@ const NAME_RU_OVERRIDE = {
   CZE: 'Чехия', GBR: 'Великобритания', USA: 'США', ZAF: 'ЮАР', CIV: 'Кот-д’Ивуар',
   LAO: 'Лаос', VNM: 'Вьетнам', IRN: 'Иран', SYR: 'Сирия', THA: 'Таиланд', TWN: 'Тайвань',
 };
+// Short/common English names overriding long-official or odd Natural Earth NAME_EN.
+const NAME_EN_OVERRIDE = {
+  ARE: 'United Arab Emirates', BHS: 'Bahamas', BOL: 'Bolivia', BRN: 'Brunei', CHN: 'China',
+  CIV: 'Côte d’Ivoire', CNM: 'UN Buffer Zone in Cyprus', COD: 'DR Congo', COG: 'Congo',
+  CYN: 'Northern Cyprus', CZE: 'Czechia', ESB: 'Dhekelia', FSM: 'Micronesia', GBR: 'United Kingdom',
+  GMB: 'Gambia', IOA: 'Cocos and Christmas Islands', IRN: 'Iran', KOR: 'South Korea', LAO: 'Laos',
+  MDA: 'Moldova', MKD: 'North Macedonia', MMR: 'Myanmar', PRK: 'North Korea', RUS: 'Russia',
+  SWZ: 'Eswatini', SYR: 'Syria', TWN: 'Taiwan', TZA: 'Tanzania', UMI: 'U.S. Minor Outlying Islands',
+  USA: 'United States', USG: 'Guantanamo Bay', VEN: 'Venezuela', VIR: 'U.S. Virgin Islands',
+  VNM: 'Vietnam', WSB: 'Akrotiri',
+};
 fs.mkdirSync(work, { recursive: true });
 
 const raw = JSON.parse(fs.readFileSync(path.join(src, 'ne_10m_admin_0_countries.geojson'), 'utf8'));
@@ -35,12 +46,12 @@ for (const f of raw.features) {
     code,
     iso2: !p.ISO_A2_EH || p.ISO_A2_EH === '-99' ? null : p.ISO_A2_EH,
     name_ru: NAME_RU_OVERRIDE[code] || p.NAME_RU || p.NAME_EN,
-    name_en: p.NAME_EN,
+    name_en: NAME_EN_OVERRIDE[code] || p.NAME_EN,
   };
   if (!labels.has(code) && Number.isFinite(p.LABEL_X) && Number.isFinite(p.LABEL_Y)) {
     labels.set(code, {
       type: 'Feature',
-      properties: { code, name: NAME_RU_OVERRIDE[code] || p.NAME_RU || p.NAME_EN, min_zoom: Number(p.MIN_LABEL), rank: Number(p.LABELRANK) },
+      properties: { code, name: NAME_RU_OVERRIDE[code] || p.NAME_RU || p.NAME_EN, name_en: NAME_EN_OVERRIDE[code] || p.NAME_EN, min_zoom: Number(p.MIN_LABEL), rank: Number(p.LABELRANK) },
       geometry: { type: 'Point', coordinates: [Math.round(p.LABEL_X * 1000) / 1000, Math.round(p.LABEL_Y * 1000) / 1000] },
     });
   }

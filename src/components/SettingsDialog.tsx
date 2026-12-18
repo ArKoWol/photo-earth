@@ -1,0 +1,72 @@
+import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { useLibrary } from '../state/library';
+import { useI18n } from '../i18n';
+import type { Lang } from '../types';
+import './panel.css';
+import './confirm.css';
+import './settings.css';
+
+export interface SettingsDialogProps {
+  open: boolean;
+  onClose(): void;
+}
+
+export default function SettingsDialog({ open, onClose }: SettingsDialogProps) {
+  const { lib, setLang, setTheme, setCountryColor } = useLibrary();
+  const { t, lang } = useI18n();
+  const theme = lib.settings.theme ?? 'dark';
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const overrides = Object.keys(lib.countries).filter((c) => lib.countries[c]?.color);
+
+  useEffect(() => {
+    if (!open) return;
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); onClose(); }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [open, onClose]);
+
+  if (!open) return null;
+  const langs: [Lang, string][] = [['en', 'English'], ['ru', 'Русский']];
+  const themes: ['dark' | 'light', string][] = [['dark', t('settings.dark')], ['light', t('settings.light')]];
+
+  return createPortal(
+    <div className="settings-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="settings-card" role="dialog" aria-modal="true" aria-label={t('settings.title')}>
+        <div className="settings-head">
+          <h2>{t('settings.title')}</h2>
+          <button ref={closeRef} className="panel-close" onClick={onClose} aria-label={t('settings.close')}>✕</button>
+        </div>
+        <div className="settings-row">
+          <div className="settings-label">{t('settings.language')}</div>
+          <div className="segmented" role="radiogroup">
+            {langs.map(([v, label]) => (
+              <button key={v} role="radio" aria-checked={lang === v} onClick={() => setLang(v)}>{label}</button>
+            ))}
+          </div>
+        </div>
+        <div className="settings-row">
+          <div className="settings-label">{t('settings.theme')}</div>
+          <div className="segmented" role="radiogroup">
+            {themes.map(([v, label]) => (
+              <button key={v} role="radio" aria-checked={theme === v} onClick={() => setTheme(v)}>{label}</button>
+            ))}
+          </div>
+        </div>
+        <div className="settings-row">
+          <div className="settings-label">{t('settings.colors')}</div>
+          <div className="settings-colors">
+            <span>{t('settings.colorsAuto')}</span>
+            {overrides.length > 0 && (
+              <button className="btn" onClick={() => overrides.forEach((c) => setCountryColor(c, undefined))}>{t('settings.colorsReset')}</button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}

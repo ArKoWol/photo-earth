@@ -1,7 +1,9 @@
 :root, :root[data-theme='dark'] {
   color-scheme: dark;
   --bg: #0e1116;
-  --bg-gradient: radial-gradient(ellipse at 50% 40%, #1a2029 0%, #0e1116 100%);
+  --halo: rgba(74, 140, 214, 0.34);
+  --halo-mid: rgba(74, 140, 214, 0.10);
+  --space: radial-gradient(ellipse 75% 70% at calc(50% + var(--sidebar-width) / 2) 50%, #0c1119 0%, #06080c 80%);
   --surface: #1b2028;
   --surface-glass: rgba(27, 32, 40, 0.86);
   --border: #2a313c;
@@ -19,7 +21,9 @@
 :root[data-theme='light'] {
   color-scheme: light;
   --bg: #eef1f5;
-  --bg-gradient: radial-gradient(ellipse at 50% 40%, #fafbfc 0%, #e6eaf0 100%);
+  --halo: rgba(138, 165, 198, 0.38);
+  --halo-mid: rgba(138, 165, 198, 0.12);
+  --space: radial-gradient(ellipse 75% 70% at calc(50% + var(--sidebar-width) / 2) 50%, #e9edf2 0%, #dfe5ec 80%);
   --surface: #ffffff;
   --surface-glass: rgba(255, 255, 255, 0.88);
   --border: #e1e5ea;
@@ -60,7 +64,7 @@ button { cursor: pointer; }
 
 .app { position: relative; width: 100%; height: 100%; }
 
-.globe { position: absolute; inset: 0; background: var(--bg-gradient); }
+.globe { position: absolute; inset: 0; background: var(--space); }
 
 .sidebar {
   position: absolute;

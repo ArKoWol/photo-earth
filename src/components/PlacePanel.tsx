@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { countryColor, photosForPlace, useLibrary } from '../state/library';
 import { useUi } from '../state/ui';
 import { countryName } from '../lib/geo';
+import { useI18n } from '../i18n';
 import PhotoGrid, { sortPhotos, statsLine } from './PhotoGrid';
 import PhotoViewer from './PhotoViewer';
 import { confirmDialog, isConfirmOpen } from './ConfirmDialog';
@@ -22,6 +23,7 @@ export default function PlacePanel() {
 function Panel({ placeId, onClose }: { placeId: string; onClose: () => void }) {
   const { lib, updatePlace, deletePlace, addPhotos } = useLibrary();
   const { selectPlace } = useUi();
+  const { t, locale } = useI18n();
   const place = lib.places.find((p) => p.id === placeId)!;
   const [name, setName] = useState(place.name);
   const [newestFirst, setNewestFirst] = useState(false);
@@ -102,9 +104,9 @@ function Panel({ placeId, onClose }: { placeId: string; onClose: () => void }) {
 
   const remove = async () => {
     const ok = await confirmDialog({
-      title: `Удалить метку «${place.name}»?`,
-      message: asc.length ? `Все фото этого места (${asc.length}) будут удалены из приложения. Оригиналы на диске не затрагиваются.` : 'Метка будет удалена.',
-      confirmText: 'Удалить', danger: true,
+      title: t('panel.confirmPlaceTitle', { name: place.name }),
+      message: asc.length ? t('panel.confirmPlaceMsg', { n: asc.length }) : t('panel.confirmPlaceMsgEmpty'),
+      confirmText: t('confirm.delete'), danger: true,
     });
     if (!ok) return;
     deletePlace(placeId);
@@ -117,28 +119,28 @@ function Panel({ placeId, onClose }: { placeId: string; onClose: () => void }) {
     <aside className="side-panel" onDragEnter={onDragEnter} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
       <header className="panel-header">
         <div className="panel-title-row">
-          <input className="panel-name" value={name} spellCheck={false} aria-label="Название места"
+          <input className="panel-name" value={name} spellCheck={false} aria-label={t('panel.nameLabel')}
             onChange={(e) => setName(e.target.value)} onBlur={commitName}
             onKeyDown={(e) => {
               if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
               else if (e.key === 'Escape') { setName(place.name); (e.target as HTMLInputElement).blur(); }
             }} />
-          <button className="panel-close" onClick={onClose} aria-label="Закрыть">✕</button>
+          <button className="panel-close" onClick={onClose} aria-label={t('panel.close')}>✕</button>
         </div>
         <div className="panel-country"><span className="dot" style={{ background: color }} />{countryName(place.country)}</div>
-        <div className="panel-stats">{asc.length ? statsLine(asc) : 'Пока нет фото'}</div>
+        <div className="panel-stats">{asc.length ? statsLine(asc, t, locale) : t('panel.noPhotos')}</div>
         <div className="panel-actions">
-          <button className="btn primary" onClick={() => fileInput.current?.click()}>Добавить фото</button>
+          <button className="btn primary" onClick={() => fileInput.current?.click()}>{t('panel.addPhotos')}</button>
           {asc.length > 1 && (
-            <button className="btn" onClick={() => setNewestFirst((v) => !v)}>{newestFirst ? 'Сначала новые' : 'Сначала старые'}</button>
+            <button className="btn" onClick={() => setNewestFirst((v) => !v)}>{newestFirst ? t('panel.sortNewest') : t('panel.sortOldest')}</button>
           )}
-          <button className="btn danger" onClick={remove}>Удалить метку</button>
+          <button className="btn danger" onClick={remove}>{t('panel.deletePlace')}</button>
         </div>
         <input ref={fileInput} type="file" multiple accept="image/*,.heic,.heif" hidden
           onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; void importFiles(f); }} />
         {progress && (
           <div className="panel-progress">
-            <div>Импорт {Math.min(progress.done + 1, progress.total)} из {progress.total}…</div>
+            <div>{t('panel.importing', { done: Math.min(progress.done + 1, progress.total), total: progress.total })}</div>
             <div className="bar"><i style={{ width: `${(progress.done / progress.total) * 100}%` }} /></div>
           </div>
         )}
@@ -146,13 +148,13 @@ function Panel({ placeId, onClose }: { placeId: string; onClose: () => void }) {
       <div className="panel-body">
         {asc.length === 0 ? (
           <button className="dropzone" onClick={() => fileInput.current?.click()}>
-            Перетащи сюда фото или нажми «Добавить фото»
+            {t('panel.dropzone')}
           </button>
         ) : (
           <PhotoGrid photos={photos} onOpen={setViewer} />
         )}
       </div>
-      {dragging && <div className="drop-overlay"><div>Отпусти, чтобы добавить фото</div></div>}
+      {dragging && <div className="drop-overlay"><div>{t('panel.dropOverlay')}</div></div>}
       {viewer !== null && <PhotoViewer photos={photos} startIndex={viewer} onClose={() => setViewer(null)} />}
     </aside>
   );

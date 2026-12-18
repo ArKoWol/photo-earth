@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { tr } from '../i18n';
 import './confirm.css';
 
 export interface ConfirmOptions {
@@ -37,9 +38,9 @@ function Dialog({ opts, done }: { opts: ConfirmOptions; done: (ok: boolean) => v
         <h2>{opts.title}</h2>
         {opts.message && <p>{opts.message}</p>}
         <div className="confirm-actions">
-          <button ref={cancelRef} className="confirm-btn" onClick={() => done(false)}>{opts.cancelText ?? 'Отмена'}</button>
+          <button ref={cancelRef} className="confirm-btn" onClick={() => done(false)}>{opts.cancelText ?? tr('confirm.cancel')}</button>
           <button className={'confirm-btn primary' + (opts.danger ? ' danger' : '')} onClick={() => done(true)}>
-            {opts.confirmText ?? 'ОК'}
+            {opts.confirmText ?? tr('confirm.ok')}
           </button>
         </div>
       </div>

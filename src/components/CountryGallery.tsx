@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { countryColor, photosForCountry, useLibrary } from '../state/library';
 import { useUi } from '../state/ui';
 import { countryName } from '../lib/geo';
+import { useI18n } from '../i18n';
 import PhotoGrid, { sortPhotos } from './PhotoGrid';
 import PhotoViewer from './PhotoViewer';
 import { isConfirmOpen } from './ConfirmDialog';
@@ -16,6 +17,7 @@ export default function CountryGallery() {
 function Gallery({ code, onClose }: { code: string; onClose: () => void }) {
   const { lib } = useLibrary();
   const { selectPlace, flyTo } = useUi();
+  const { t } = useI18n();
   const [newestFirst, setNewestFirst] = useState(false);
   const [viewer, setViewer] = useState<number | null>(null);
 
@@ -39,10 +41,10 @@ function Gallery({ code, onClose }: { code: string; onClose: () => void }) {
     <aside className="side-panel">
       <header className="panel-header">
         <div className="panel-title-row">
-          <h2 className="panel-name static"><span className="dot" style={{ background: countryColor(lib, code) }} />Все фото: {countryName(code)}</h2>
-          <button className="panel-close" onClick={onClose} aria-label="Закрыть">✕</button>
+          <h2 className="panel-name static"><span className="dot" style={{ background: countryColor(lib, code) }} />{t('panel.galleryTitle', { country: countryName(code) })}</h2>
+          <button className="panel-close" onClick={onClose} aria-label={t('panel.close')}>✕</button>
         </div>
-        <div className="panel-stats">{asc.length} фото · {places.length} {places.length === 1 ? 'место' : 'мест'}</div>
+        <div className="panel-stats">{t('panel.photos', { n: asc.length })} · {t('panel.places', { n: places.length })}</div>
         {places.length > 0 && (
           <div className="chips">
             {places.map((p) => (
@@ -52,13 +54,13 @@ function Gallery({ code, onClose }: { code: string; onClose: () => void }) {
         )}
         {asc.length > 1 && (
           <div className="panel-actions">
-            <button className="btn" onClick={() => setNewestFirst((v) => !v)}>{newestFirst ? 'Сначала новые' : 'Сначала старые'}</button>
+            <button className="btn" onClick={() => setNewestFirst((v) => !v)}>{newestFirst ? t('panel.sortNewest') : t('panel.sortOldest')}</button>
           </div>
         )}
       </header>
       <div className="panel-body">
         {asc.length === 0 ? (
-          <div className="dropzone static">В этой стране пока нет фото</div>
+          <div className="dropzone static">{t('panel.galleryEmpty')}</div>
         ) : (
           <PhotoGrid photos={photos} placeName={(p) => names.get(p.placeId)} onOpen={setViewer} />
         )}

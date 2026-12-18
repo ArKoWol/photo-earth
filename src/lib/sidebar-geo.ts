@@ -41,9 +41,3 @@ export async function countryBBox(code: CountryCode): Promise<BBox | null> {
   cache.set(code, r);
   return r;
 }
-
-export function plural(n: number, forms: [string, string, string]): string {
-  const m10 = n % 10, m100 = n % 100;
-  const f = m10 === 1 && m100 !== 11 ? forms[0] : m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20) ? forms[1] : forms[2];
-  return `${n} ${f}`;
-}

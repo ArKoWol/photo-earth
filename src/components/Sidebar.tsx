@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { countryColor, useLibrary, visitedCountries } from '../state/library';
 import { useUi } from '../state/ui';
-import { countryName, loadCities, loadCountries, type CitiesFC } from '../lib/geo';
+import { cityName, countryName, loadCities, loadCountries, placeDisplayName, type CitiesFC } from '../lib/geo';
 import { usePlaceAt } from '../lib/placement';
-import { fitBoundsPadded, setHighlight, startFlagDrag, FLAG_SVG } from '../lib/globe-bus';
-import { countryBBox, plural } from '../lib/sidebar-geo';
-import { DEFAULT_COLOR } from '../types';
+import { fitBoundsPadded, startFlagDrag, FLAG_SVG, GHOST_COLOR } from '../lib/globe-bus';
+import { countryBBox } from '../lib/sidebar-geo';
+import { useI18n } from '../i18n';
 import './sidebar.css';
 
-interface Hit { id: number; name: string; country: string; lon: number; lat: number; pop: number }
+interface Hit { id: number; name: string; name_en: string; country: string; lon: number; lat: number; pop: number }
 
+/** Matches both the local and the English name regardless of UI language. */
 function searchCities(fc: CitiesFC, q: string): Hit[] {
   const s = q.trim().toLowerCase();
   if (!s) return [];
@@ -20,7 +21,7 @@ function searchCities(fc: CitiesFC, q: string): Hit[] {
     const a = p.name.toLowerCase(), b = (p.name_en ?? '').toLowerCase();
     if (!a.includes(s) && !b.includes(s)) continue;
     const c = (f.geometry as GeoJSON.Point).coordinates;
-    const hit = { id: p.id, name: p.name, country: p.country, lon: c[0], lat: c[1], pop: p.pop };
+    const hit = { id: p.id, name: p.name, name_en: p.name_en, country: p.country, lon: c[0], lat: c[1], pop: p.pop };
     cap.set(p.id, p.cap ?? 0);
     if (a === s || b === s) exact.push(hit);
     else if (a.startsWith(s) || b.startsWith(s)) starts.push(hit);
@@ -32,25 +33,35 @@ function searchCities(fc: CitiesFC, q: string): Hit[] {
   return [...exact, ...starts, ...contains].slice(0, 8);
 }
 
-export default function Sidebar() {
-  const { lib, setCountryColor, setDefaultColor, setTheme } = useLibrary();
-  const theme = lib.settings.theme ?? 'dark';
+const GearIcon = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <circle cx="12" cy="12" r="3.1" />
+    <path d="M19.4 14.6a1.6 1.6 0 0 0 .3 1.8l.1.1a1.9 1.9 0 1 1-2.7 2.7l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a1.9 1.9 0 1 1-3.8 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a1.9 1.9 0 1 1-2.7-2.7l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a1.9 1.9 0 1 1 0-3.8h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a1.9 1.9 0 1 1 2.7-2.7l.1.1a1.6 1.6 0 0 0 1.8.3h0a1.6 1.6 0 0 0 1-1.5V3a1.9 1.9 0 1 1 3.8 0v.1a1.6 1.6 0 0 0 1 1.5h0a1.6 1.6 0 0 0 1.8-.3l.1-.1a1.9 1.9 0 1 1 2.7 2.7l-.1.1a1.6 1.6 0 0 0-.3 1.8v0a1.6 1.6 0 0 0 1.5 1H21a1.9 1.9 0 1 1 0 3.8h-.1a1.6 1.6 0 0 0-1.5 1z" />
+  </svg>
+);
+
+export default function Sidebar({ onOpenSettings }: { onOpenSettings(): void }) {
+  const { lib, setCountryColor } = useLibrary();
+  const { lang, t } = useI18n();
   const { selectPlace, flyTo, openCountryGallery } = useUi();
   const placeAt = usePlaceAt();
-  const [, setNamesReady] = useState(false);
+  const [namesVer, setNamesVer] = useState(0);
   const [cities, setCities] = useState<CitiesFC | null>(null);
   const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const flagRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    void loadCountries().then(() => setNamesReady(true));
-    void loadCities().then(setCities);
+    void loadCountries().then(() => setNamesVer((v) => v + 1));
+    void loadCities().then((fc) => { setCities(fc); setNamesVer((v) => v + 1); });
   }, []);
 
   const codes = useMemo(
-    () => visitedCountries(lib).sort((a, b) => countryName(a).localeCompare(countryName(b), 'ru')),
-    [lib.places], // eslint-disable-line react-hooks/exhaustive-deps
+    () => visitedCountries(lib).sort((a, b) => countryName(a, lang).localeCompare(countryName(b, lang), lang)),
+    [lib.places, lang, namesVer], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const hits = useMemo(() => (cities ? searchCities(cities, query) : []), [cities, query]);
+  useEffect(() => { setActive(0); }, [hits]);
 
   const photoCount = useMemo(() => {
     const m = new Map<string, number>();
@@ -58,12 +69,9 @@ export default function Sidebar() {
     return m;
   }, [lib.photos]);
 
+  /** Click / Enter on a result: create the place (or open the existing one), select it and fly there. */
   const pickHit = (h: Hit) => {
-    flyTo(h.lon, h.lat, 7);
-    setHighlight(h.lon, h.lat, 4000);
-  };
-  const createFromHit = (h: Hit) => {
-    placeAt({ lon: h.lon, lat: h.lat, name: h.name, country: h.country, cityId: h.id });
+    placeAt({ lon: h.lon, lat: h.lat, name: cityName(h, lang), country: h.country, cityId: h.id });
     setQuery('');
   };
   const flyCountry = async (code: string) => {
@@ -76,9 +84,21 @@ export default function Sidebar() {
   return (
     <aside className="sidebar">
       <header className="sb-head">
-        <h1 className="sidebar-title">Photo Earth</h1>
+        <div className="sb-head-row">
+          <h1 className="sidebar-title">Photo Earth</h1>
+          <div
+            ref={flagRef}
+            className="sb-flagbtn"
+            title={t('sidebar.flagTip')}
+            aria-label={t('sidebar.flagTip')}
+            role="button"
+            onPointerDown={(e) => { if (e.button === 0) startFlagDrag(e, flagRef.current); }}
+          >
+            <span className="sb-flagbtn-icon" dangerouslySetInnerHTML={{ __html: FLAG_SVG(GHOST_COLOR) }} />
+          </div>
+        </div>
         <p className="sb-sub">
-          {plural(codes.length, ['страна', 'страны', 'стран'])} · {plural(cityCount, ['город', 'города', 'городов'])} · {plural(photos, ['фото', 'фото', 'фото'])}
+          {t('sidebar.countries', { n: codes.length })} · {t('sidebar.cities', { n: cityCount })} · {t('sidebar.photos', { n: photos })}
         </p>
       </header>
 
@@ -86,77 +106,68 @@ export default function Sidebar() {
         <div className="sb-search">
           <input
             type="search"
-            placeholder="Найти город"
+            placeholder={t('sidebar.search')}
             value={query}
             spellCheck={false}
             onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Escape') setQuery(''); }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') { setQuery(''); }
+              else if (e.key === 'ArrowDown' && hits.length) { e.preventDefault(); setActive((i) => (i + 1) % hits.length); }
+              else if (e.key === 'ArrowUp' && hits.length) { e.preventDefault(); setActive((i) => (i - 1 + hits.length) % hits.length); }
+              else if (e.key === 'Enter' && hits[active]) { e.preventDefault(); pickHit(hits[active]); }
+            }}
           />
           {hits.length > 0 && (
-            <ul className="sb-results">
-              {hits.map((h) => (
-                <li key={h.id} onClick={() => pickHit(h)}>
-                  <div className="sb-res-text">
-                    <span className="sb-res-name">{h.name}</span>
-                    <span className="muted">{countryName(h.country)}</span>
-                  </div>
-                  <button
-                    className="sb-mini"
-                    title="Поставить метку"
-                    onClick={(e) => { e.stopPropagation(); createFromHit(h); }}
-                  >+ Поставить метку</button>
+            <ul className="sb-results" role="listbox">
+              {hits.map((h, i) => (
+                <li
+                  key={h.id}
+                  role="option"
+                  aria-selected={i === active}
+                  className={i === active ? 'active' : ''}
+                  onMouseEnter={() => setActive(i)}
+                  onClick={() => pickHit(h)}
+                >
+                  <span className="sb-res-name">{cityName(h, lang)}</span>
+                  <span className="sb-res-country muted">{countryName(h.country, lang)}</span>
                 </li>
               ))}
             </ul>
           )}
-          {query.trim() && cities && hits.length === 0 && <div className="sb-none muted">Ничего не найдено</div>}
+          {query.trim() && cities && hits.length === 0 && <div className="sb-none muted">{t('sidebar.searchNone')}</div>}
         </div>
 
-        <div
-          className="sb-flag"
-          onPointerDown={(e) => { if (e.button === 0) startFlagDrag(e); }}
-          role="button"
-          aria-label="Перетащи флажок на город"
-        >
-          <span className="sb-flag-icon" dangerouslySetInnerHTML={{ __html: FLAG_SVG(lib.settings.defaultColor) }} />
-          <span>
-            <b>Перетащи флажок на город</b>
-            <small className="muted">и отпусти на глобусе</small>
-          </span>
-        </div>
-
-        <h2 className="sb-h">Мои страны</h2>
+        <h2 className="sb-h">{t('sidebar.myCountries')}</h2>
         {codes.length === 0 ? (
-          <div className="sb-empty muted">
-            Пока ни одной метки. Найди город в поиске или перетащи флажок на глобус — страна окрасится, а к городу можно добавить фото.
-          </div>
+          <div className="sb-empty muted">{t('sidebar.empty')}</div>
         ) : (
           <ul className="sb-countries">
             {codes.map((code) => {
               const places = lib.places
                 .filter((p) => p.country === code)
-                .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
-              const count = places.reduce((n, p) => n + (photoCount.get(p.id) ?? 0), 0);
+                .map((p) => ({ p, label: placeDisplayName(p, lang) }))
+                .sort((a, b) => a.label.localeCompare(b.label, lang));
+              const count = places.reduce((n, { p }) => n + (photoCount.get(p.id) ?? 0), 0);
               const color = countryColor(lib, code);
               const overridden = !!lib.countries[code]?.color;
               return (
                 <li key={code} className="sb-country">
                   <div className="sb-crow">
-                    <label className="sb-dot" style={{ background: color }} title="Цвет страны">
+                    <label className="sb-dot" style={{ background: color }} title={t('sidebar.countryColor')}>
                       <input type="color" value={color} onChange={(e) => setCountryColor(code, e.target.value)} />
                     </label>
-                    <button className="sb-cname" onClick={() => void flyCountry(code)}>{countryName(code)}</button>
+                    <button className="sb-cname" onClick={() => void flyCountry(code)}>{countryName(code, lang)}</button>
                     {overridden && (
-                      <button className="sb-reset" title="Вернуть цвет по умолчанию" onClick={() => setCountryColor(code, undefined)}>сбросить</button>
+                      <button className="sb-reset" title={t('sidebar.resetColor')} onClick={() => setCountryColor(code, undefined)}>{t('sidebar.reset')}</button>
                     )}
                     <span className="sb-count muted">{count}</span>
-                    <button className="sb-mini" onClick={() => openCountryGallery(code)} disabled={count === 0} title="Все фото страны">Все фото</button>
+                    <button className="sb-mini" onClick={() => openCountryGallery(code)} disabled={count === 0} title={t('sidebar.allPhotosTip')}>{t('sidebar.allPhotos')}</button>
                   </div>
                   <ul className="sb-places">
-                    {places.map((p) => (
+                    {places.map(({ p, label }) => (
                       <li key={p.id}>
                         <button className="sb-prow" onClick={() => { selectPlace(p.id); flyTo(p.lon, p.lat); }}>
-                          <span className="sb-pname">{p.name}</span>
+                          <span className="sb-pname">{label}</span>
                           <span className="muted">{photoCount.get(p.id) ?? 0}</span>
                         </button>
                       </li>
@@ -170,22 +181,9 @@ export default function Sidebar() {
       </div>
 
       <footer className="sb-foot">
-        <label className="sb-default">
-          <span>Цвет по умолчанию</span>
-          <span className="sb-default-ctl">
-            {lib.settings.defaultColor !== DEFAULT_COLOR && (
-              <button className="sb-reset" onClick={() => setDefaultColor(DEFAULT_COLOR)}>сбросить</button>
-            )}
-            <input type="color" value={lib.settings.defaultColor} onChange={(e) => setDefaultColor(e.target.value)} />
-          </span>
-        </label>
-        <div className="sb-trow">
-          <span>Тема</span>
-          <span className="sb-theme">
-            <button className={theme === 'dark' ? 'on' : ''} onClick={() => setTheme('dark')}>Тёмная</button>
-            <button className={theme === 'light' ? 'on' : ''} onClick={() => setTheme('light')}>Светлая</button>
-          </span>
-        </div>
+        <button className="sb-gear" onClick={onOpenSettings} title={t('sidebar.settings')} aria-label={t('sidebar.settings')}>
+          <GearIcon />
+        </button>
         <div className="sb-credit muted">Natural Earth · GeoNames</div>
       </footer>
     </aside>

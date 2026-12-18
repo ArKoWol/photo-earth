@@ -1,5 +1,6 @@
 import type maplibregl from 'maplibre-gl';
-import { loadCities, type CityProps } from './geo';
+import { loadCities, cityName, type CityProps } from './geo';
+import { tr } from '../i18n';
 import type { CountryCode } from '../types';
 
 /** Shared module-level state between Globe and Sidebar (map instance, flag drag, highlight, toast). */
@@ -12,15 +13,21 @@ export interface PlaceTarget {
   cityId?: number;
 }
 
+/**
+ * City visibility tiers (big -> small). Capitals (cap == 2) get their own top layer.
+ * Each tier is a symbol layer (dot icon + name label placed together); layers listed later
+ * in the style win collisions, so CITY_LAYERS (top -> bottom priority) is reversed when building.
+ */
 export const CITY_TIERS = [
-  { id: 0, min: 5_000_000, max: Infinity, zoom: 3.8 },
-  { id: 1, min: 1_000_000, max: 5_000_000, zoom: 3.8 },
-  { id: 2, min: 300_000, max: 1_000_000, zoom: 4.8 },
-  { id: 3, min: 100_000, max: 300_000, zoom: 5.6 },
-  { id: 4, min: 0, max: 100_000, zoom: 6.5 },
+  { id: 't0', min: 1_000_000, max: Infinity, zoom: 3.8 },
+  { id: 't1', min: 300_000, max: 1_000_000, zoom: 5 },
+  { id: 't2', min: 100_000, max: 300_000, zoom: 6.2 },
+  { id: 't3', min: 50_000, max: 100_000, zoom: 7.2 },
+  { id: 't4', min: 0, max: 50_000, zoom: 8.5 },
 ] as const;
-export const CITY_CIRCLE_LAYERS = CITY_TIERS.flatMap((t) => [`cities-dot-${t.id}`, `cities-dot-cap-${t.id}`]);
-export const CITY_LABEL_LAYERS = CITY_TIERS.flatMap((t) => [`cities-label-${t.id}`, `cities-label-cap-${t.id}`]);
+export const CAPITAL_ZOOM = 3.8;
+export const CITY_LAYERS = ['cities-cap', ...CITY_TIERS.map((t) => `cities-${t.id}`)];
+export const CITY_ICON = 'city-dot';
 export const RIGHT_PANEL = 420 + 24;
 export const COUNTRIES_FILL = 'countries-fill';
 export const HL_SOURCE = 'hl';
@@ -117,52 +124,92 @@ function findTarget(clientX: number, clientY: number): { target: PlaceTarget | n
   const px = clientX - rect.left;
   const py = clientY - rect.top;
   const box: [[number, number], [number, number]] = [[px - SNAP_RADIUS, py - SNAP_RADIUS], [px + SNAP_RADIUS, py + SNAP_RADIUS]];
-  const pick = (layers: string[], radius: number, bonus: boolean): number | null => {
-    let best: { score: number; id: number } | null = null;
-    for (const f of map.queryRenderedFeatures(box, { layers })) {
-      const id = f.properties?.id as number;
-      const city = cityIndex?.get(id);
-      if (!city) continue;
-      const p = map.project([city.lon, city.lat]);
-      const d = Math.hypot(p.x - px, p.y - py);
-      if (d > radius) continue;
-      const score = d - (bonus ? 3 * Math.log10(Math.max(city.props.pop, 1)) : 0);
-      if (!best || score < best.score) best = { score, id };
-    }
-    return best ? best.id : null;
-  };
-  const bestId = pick(CITY_LABEL_LAYERS, SNAP_RADIUS, true) ?? pick(CITY_CIRCLE_LAYERS, 12, false);
-  const best = bestId === null ? null : { id: bestId };
+  // only cities whose dot+label were actually placed (not collision-hidden) are returned by the query
+  let best: { score: number; id: number } | null = null;
+  const layers = CITY_LAYERS.filter((l) => map.getLayer(l));
+  for (const f of layers.length ? map.queryRenderedFeatures(box, { layers }) : []) {
+    const id = f.properties?.id as number;
+    const city = cityIndex?.get(id);
+    if (!city) continue;
+    const p = map.project([city.lon, city.lat]);
+    const d = Math.hypot(p.x - px, p.y - py);
+    if (d > SNAP_RADIUS) continue;
+    const score = d - 3 * Math.log10(Math.max(city.props.pop, 1));
+    if (!best || score < best.score) best = { score, id };
+  }
   const country = map.queryRenderedFeatures([px, py], { layers: [COUNTRIES_FILL] })[0];
   if (!country) return { target: null, overMap: true, noCountry: true };
+  if (best) {
+    const c = cityIndex!.get(best.id)!;
+    return {
+      overMap: true, noCountry: false,
+      target: { lon: c.lon, lat: c.lat, name: cityName(c.props), country: c.props.country, cityId: best.id },
+    };
+  }
   const ll = map.unproject([px, py]);
   return {
     overMap: true, noCountry: false,
-    target: { lon: ll.lng, lat: ll.lat, name: 'Новая метка', country: country.properties?.code as string },
+    target: { lon: ll.lng, lat: ll.lat, name: tr('globe.newPlace'), country: country.properties?.code as string },
   };
+}
+
+// ---------- flag drag ----------
+const GHOST_W = 30, GHOST_H = 39;
+// pole foot inside the ghost box (the point that sits on the cursor / lands on the map)
+const FOOT_X = 4.6, FOOT_Y = 38;
+
+const WAVE_A = 'M4 3 C9 0.5 12 5.5 17 3 C20 1.8 22 2.4 24 3 L24 16 C22 15.4 20 14.8 17 16 C12 18.5 9 13.5 4 16 Z';
+const WAVE_B = 'M4 3 C9 5.5 12 0.5 17 3 C20 4.2 22 3.6 24 3 L24 16 C22 16.6 20 17.2 17 16 C12 13.5 9 18.5 4 16 Z';
+/** Flag with a SMIL-animated cloth (works in WKWebView, unlike CSS `d` animation). */
+function waveFlagSvg(color: string, animate: boolean) {
+  return `<svg viewBox="0 0 26 34" width="${GHOST_W}" height="${GHOST_H}" xmlns="http://www.w3.org/2000/svg">` +
+    `<path d="${WAVE_A}" fill="${color}" stroke="rgba(0,0,0,.35)" stroke-width="1" stroke-linejoin="round">` +
+    (animate ? `<animate attributeName="d" dur=".7s" repeatCount="indefinite" values="${WAVE_A};${WAVE_B};${WAVE_A}" calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1"/>` : '') +
+    `</path><line x1="4" y1="2" x2="4" y2="33" stroke="#8b95a3" stroke-width="2" stroke-linecap="round"/>` +
+    `<circle cx="4" cy="2" r="1.8" fill="#8b95a3"/></svg>`;
+}
+export const GHOST_COLOR = '#e5484d';
+
+/** Plant animation (bounce + ripple) at a client point, then clean up. */
+function plantAt(x: number, y: number) {
+  const ring = document.createElement('div');
+  ring.className = 'pe-ripple';
+  ring.style.left = `${x}px`;
+  ring.style.top = `${y}px`;
+  const flag = document.createElement('div');
+  flag.className = 'pe-planted';
+  flag.style.transform = `translate(${x - FOOT_X}px, ${y - FOOT_Y}px)`;
+  flag.innerHTML = `<div class="pe-planted-in">${waveFlagSvg(GHOST_COLOR, false)}</div>`;
+  document.body.append(ring, flag);
+  window.setTimeout(() => { ring.remove(); flag.remove(); }, 650);
 }
 
 let dragging = false;
 
-export function startFlagDrag(e: { clientX: number; clientY: number; preventDefault(): void }) {
+export function startFlagDrag(
+  e: { clientX: number; clientY: number; preventDefault(): void },
+  origin?: HTMLElement | null,
+) {
   if (dragging) return;
   dragging = true;
   e.preventDefault();
   const ghost = document.createElement('div');
   ghost.className = 'pe-ghost';
-  ghost.innerHTML = `<div class="pe-ghost-label"></div>${FLAG_SVG('#e5484d')}`;
+  ghost.innerHTML = `<div class="pe-ghost-label"></div><div class="pe-ghost-flag">${waveFlagSvg(GHOST_COLOR, true)}</div>`;
   const label = ghost.querySelector<HTMLElement>('.pe-ghost-label')!;
+  const inner = ghost.querySelector<HTMLElement>('.pe-ghost-flag')!;
   document.body.appendChild(ghost);
   document.body.classList.add('pe-dragging');
+  origin?.classList.add('lifted');
 
   let x = e.clientX, y = e.clientY, raf = 0;
-  let last: ReturnType<typeof findTarget> | null = null;
+  const place = () => { ghost.style.transform = `translate(${x - FOOT_X}px, ${y - FOOT_Y}px)`; };
+  place();
 
   const update = () => {
     raf = 0;
-    ghost.style.transform = `translate(${x - 4}px, ${y - 33}px)`;
-    last = findTarget(x, y);
-    const t = last.target;
+    place();
+    const t = findTarget(x, y).target;
     if (t && t.cityId !== undefined) {
       setHighlight(t.lon, t.lat);
       label.textContent = t.name;
@@ -175,20 +222,40 @@ export function startFlagDrag(e: { clientX: number; clientY: number; preventDefa
   const schedule = () => { if (!raf) raf = requestAnimationFrame(update); };
   update();
 
+  const flyBack = () => {
+    // return into the origin circle
+    const r = origin?.getBoundingClientRect();
+    if (!r) { ghost.remove(); return; }
+    label.classList.remove('show');
+    ghost.classList.add('returning');
+    ghost.style.transform = `translate(${r.left + r.width / 2 - FOOT_X}px, ${r.top + r.height / 2 + 4}px)`;
+    inner.classList.add('away');
+    window.setTimeout(() => { ghost.remove(); origin?.classList.remove('lifted'); }, 300);
+  };
+
   const finish = (drop: boolean) => {
     window.removeEventListener('pointermove', onMove);
     window.removeEventListener('pointerup', onUp);
     window.removeEventListener('pointercancel', onCancel);
     window.removeEventListener('keydown', onKey);
     if (raf) cancelAnimationFrame(raf);
-    ghost.remove();
     document.body.classList.remove('pe-dragging');
     clearHighlight();
     dragging = false;
-    if (!drop) return;
-    const r = findTarget(x, y);
-    if (!r.overMap) return;
-    if (!r.target) { toast('Тут нет страны'); return; }
+    const r = drop ? findTarget(x, y) : null;
+    if (!r || !r.overMap) { flyBack(); return; }
+    if (!r.target) { toast(tr('globe.noCountry')); flyBack(); return; }
+    // plant at the snapped city (or the drop point)
+    let px = x, py = y;
+    const map = bus.map;
+    if (map && r.target.cityId !== undefined) {
+      const rect = map.getContainer().getBoundingClientRect();
+      const p = map.project([r.target.lon, r.target.lat]);
+      px = rect.left + p.x; py = rect.top + p.y;
+    }
+    ghost.remove();
+    origin?.classList.remove('lifted');
+    plantAt(px, py);
     bus.onDrop?.(r.target);
   };
   const onMove = (ev: PointerEvent) => { x = ev.clientX; y = ev.clientY; schedule(); };

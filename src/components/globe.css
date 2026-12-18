@@ -1,4 +1,4 @@
-.globe { background: var(--bg-gradient); }
+.globe { background: var(--space); }
 .globe .maplibregl-canvas { outline: none; }
 
 .pe-marker { width: 26px; height: 34px; cursor: pointer; }
@@ -22,14 +22,36 @@
 }
 .pe-marker:hover .pe-marker-pill, .pe-marker.selected .pe-marker-pill { opacity: 1; transform: translateX(-50%); }
 
-.pe-ghost { position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; line-height: 0; filter: drop-shadow(0 4px 6px rgba(0,0,0,.3)); }
-.pe-ghost svg { width: 30px; height: 39px; }
+.pe-ghost { position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; line-height: 0; will-change: transform; }
+.pe-ghost.returning { transition: transform .28s cubic-bezier(.5,0,.3,1); }
+.pe-ghost-flag {
+  transform-origin: 4.6px 38px;
+  filter: drop-shadow(0 6px 6px rgba(0,0,0,.3));
+  animation: pe-lift .26s cubic-bezier(.2,.9,.3,1.3) both, pe-sway 1s ease-in-out .26s infinite;
+}
+.pe-ghost-flag.away { animation: none; transform: scale(.55) rotate(0); opacity: 0; transition: transform .28s ease-in, opacity .28s ease-in; }
+@keyframes pe-lift { from { transform: scale(.5) rotate(0deg); } to { transform: scale(1.25) rotate(-8deg); } }
+@keyframes pe-sway { 0%, 100% { transform: scale(1.25) rotate(-8deg); } 50% { transform: scale(1.25) rotate(-2deg); } }
 .pe-ghost-label {
-  position: absolute; left: 0; bottom: 100%; margin-bottom: 4px; line-height: 1.3; white-space: nowrap;
+  position: absolute; left: 0; bottom: 100%; margin-bottom: 14px; line-height: 1.3; white-space: nowrap;
   padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 500;
   background: var(--toast-bg); color: var(--toast-text); opacity: 0; transition: opacity .1s;
 }
 .pe-ghost-label.show { opacity: 1; }
+
+.pe-planted { position: fixed; left: 0; top: 0; z-index: 900; pointer-events: none; line-height: 0; }
+.pe-planted-in { transform-origin: 4.6px 38px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); animation: pe-plant .42s cubic-bezier(.3,.8,.4,1) both; }
+@keyframes pe-plant {
+  0% { transform: translateY(-14px) scale(1.25) rotate(-8deg); }
+  45% { transform: translateY(0) scaleY(.84) scaleX(1.06) rotate(2deg); }
+  70% { transform: scaleY(1.06) rotate(-2deg); }
+  100% { transform: scale(1) rotate(0); opacity: 1; }
+}
+.pe-ripple {
+  position: fixed; z-index: 899; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; pointer-events: none;
+  border: 2px solid #e5484d; opacity: 0; animation: pe-ripple .55s ease-out .08s both;
+}
+@keyframes pe-ripple { 0% { transform: scale(.4); opacity: .9; } 100% { transform: scale(5); opacity: 0; } }
 body.pe-dragging, body.pe-dragging * { cursor: grabbing !important; }
 
 .pe-toast {
@@ -38,3 +60,9 @@ body.pe-dragging, body.pe-dragging * { cursor: grabbing !important; }
   opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none;
 }
 .pe-toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+.globe-halo {
+  position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; border-radius: 50%;
+  background: radial-gradient(closest-side, var(--halo) 66%, var(--halo-mid) 74%, transparent 100%);
+}
+.globe .maplibregl-canvas-container { position: relative; z-index: 1; }

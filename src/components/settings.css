@@ -1,0 +1,16 @@
+.settings-backdrop { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center;
+  background: rgba(10,14,20,0.4); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: fade-in .15s; }
+.settings-card { width: 360px; max-width: calc(100vw - 32px); background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  padding: 16px 18px 18px; box-shadow: 0 20px 60px rgba(0,0,0,.35); color: var(--text); font-family: var(--font); user-select: none;
+  animation: confirm-pop .18s cubic-bezier(.2,.9,.3,1.2); color-scheme: dark; }
+:root[data-theme='light'] .settings-card { color-scheme: light; }
+.settings-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.settings-head h2 { margin: 0; font-size: 16px; font-weight: 650; }
+.settings-row { margin-top: 14px; }
+.settings-label { font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); margin-bottom: 6px; }
+.segmented { display: flex; padding: 2px; gap: 2px; border-radius: 9px; background: var(--p-tint, rgba(128,128,128,.15)); }
+.segmented button { flex: 1; border: 0; background: transparent; border-radius: 7px; padding: 6px 10px; font-size: 13px; color: var(--text); transition: background .15s; }
+.segmented button:hover { background: var(--p-tint, rgba(128,128,128,.15)); }
+.segmented button[aria-checked='true'] { background: var(--accent); color: var(--p-on-accent, #fff); font-weight: 600; }
+.settings-colors { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
+.settings-colors span { color: var(--text-muted); }

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { Photo } from '../types';
 import { useLibrary } from '../state/library';
 import { countryName } from '../lib/geo';
+import { useI18n } from '../i18n';
 import { usePhotoUrl, resolvePhotoUrl } from '../hooks/usePhotoUrl';
 import { fmtDateTime } from './PhotoGrid';
 import { confirmDialog, isConfirmOpen } from './ConfirmDialog';
@@ -18,6 +19,7 @@ export default function PhotoViewer({ photos, startIndex, onClose }: {
   photos: Photo[]; startIndex: number; onClose: () => void;
 }) {
   const { lib, setPhotoDate, deletePhoto } = useLibrary();
+  const { t, locale } = useI18n();
   const [index, setIndex] = useState(startIndex);
   const [editing, setEditing] = useState<string | null>(null);
   const n = photos.length;
@@ -76,22 +78,22 @@ export default function PhotoViewer({ photos, startIndex, onClose }: {
   };
   const remove = async () => {
     const ok = await confirmDialog({
-      title: 'Удалить это фото?',
-      message: 'Фото будет удалено из приложения. Действие необратимо.',
-      confirmText: 'Удалить', danger: true,
+      title: t('viewer.confirmTitle'),
+      message: t('viewer.confirmMsg'),
+      confirmText: t('viewer.delete'), danger: true,
     });
     if (!ok) return;
     deletePhoto(photo.id);
   };
 
-  const badge = photo.dateSource === 'file' ? 'дата файла' : photo.dateSource === 'manual' ? 'дата изменена вручную' : null;
+  const badge = photo.dateSource === 'file' ? t('viewer.badgeFile') : photo.dateSource === 'manual' ? t('viewer.badgeManual') : null;
 
   return createPortal(
     <div className="viewer" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <button className="viewer-close" onClick={onClose} aria-label="Закрыть">✕</button>
+      <button className="viewer-close" onClick={onClose} aria-label={t('viewer.close')}>✕</button>
       <div className="viewer-counter">{i + 1} / {n}</div>
-      {i > 0 && <button className="viewer-nav prev" onClick={() => go(-1)} aria-label="Назад">‹</button>}
-      {i < n - 1 && <button className="viewer-nav next" onClick={() => go(1)} aria-label="Вперёд">›</button>}
+      {i > 0 && <button className="viewer-nav prev" onClick={() => go(-1)} aria-label={t('viewer.prev')}>‹</button>}
+      {i < n - 1 && <button className="viewer-nav next" onClick={() => go(1)} aria-label={t('viewer.next')}>›</button>}
       <div className="viewer-stage" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
         {src && <img key={photo.id} className="viewer-img" src={src} alt={photo.originalName} draggable={false}
           onError={() => { if (src === full) setFullFailed(photo.id); }} />}
@@ -100,22 +102,22 @@ export default function PhotoViewer({ photos, startIndex, onClose }: {
         <div className="viewer-info">
           {editing === null ? (
             <div className="viewer-date">
-              {fmtDateTime(photo.takenAt)}
+              {fmtDateTime(photo.takenAt, locale, t('panel.noDate'))}
               {badge && <span className="viewer-badge">{badge}</span>}
             </div>
           ) : (
             <div className="viewer-date">
               <input type="datetime-local" autoFocus value={editing} onChange={(e) => setEditing(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') commitDate(); }} />
-              <button className="viewer-btn primary" onClick={commitDate}>Сохранить</button>
-              <button className="viewer-btn" onClick={() => setEditing(null)}>Отмена</button>
+              <button className="viewer-btn primary" onClick={commitDate}>{t('viewer.save')}</button>
+              <button className="viewer-btn" onClick={() => setEditing(null)}>{t('viewer.cancel')}</button>
             </div>
           )}
           <div className="viewer-place">{place ? `${place.name}, ${countryName(place.country)}` : ''}</div>
         </div>
         <div className="viewer-actions">
-          {editing === null && <button className="viewer-btn" onClick={() => setEditing(toLocalInput(photo.takenAt))}>Изменить дату</button>}
-          <button className="viewer-btn danger" onClick={remove}>Удалить</button>
+          {editing === null && <button className="viewer-btn" onClick={() => setEditing(toLocalInput(photo.takenAt))}>{t('viewer.editDate')}</button>}
+          <button className="viewer-btn danger" onClick={remove}>{t('viewer.delete')}</button>
         </div>
       </div>
     </div>,

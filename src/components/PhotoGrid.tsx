@@ -1,23 +1,23 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { Photo } from '../types';
 import { usePhotoUrl } from '../hooks/usePhotoUrl';
+import { useI18n, type I18n } from '../i18n';
 import './panel.css';
 
-const ruDate = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
-const ruDateTime = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-const ruShort = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
-const ruMonth = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' });
-
-const clean = (s: string) => s.replace(/\s*г\.(?=,|$)/, '');
-
-export function fmtDateTime(iso: string | null): string {
-  return iso ? clean(ruDateTime.format(new Date(iso))) : 'Без даты';
+const clean = (s: string) => s.replace(/\s*г\.(\s+в)?/, (m) => (m.includes('в') ? ',' : ''));
+const fmts = new Map<string, Intl.DateTimeFormat>();
+function fmt(locale: string, kind: string, o: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const k = locale + kind;
+  let f = fmts.get(k);
+  if (!f) { f = new Intl.DateTimeFormat(locale, o); fmts.set(k, f); }
+  return f;
 }
-export function fmtDate(iso: string | null): string {
-  return iso ? clean(ruDate.format(new Date(iso))) : 'Без даты';
+
+export function fmtDateTime(iso: string | null, locale: string, noDate = ''): string {
+  return iso ? clean(fmt(locale, 'dt', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(iso))) : noDate;
 }
-export function fmtShort(iso: string): string {
-  return clean(ruShort.format(new Date(iso)));
+export function fmtShort(iso: string, locale: string): string {
+  return clean(fmt(locale, 's', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso)));
 }
 
 /** takenAt asc (null last), then addedAt. */
@@ -32,15 +32,15 @@ export function sortPhotos(photos: Photo[]): Photo[] {
   });
 }
 
-export function statsLine(photos: Photo[]): string {
-  const n = photos.length;
-  const word = n % 10 === 1 && n % 100 !== 11 ? 'фото' : 'фото';
-  const dated = photos.filter((p) => p.takenAt).map((p) => p.takenAt as string);
-  if (!dated.length) return `${n} ${word}`;
+export function statsLine(photos: Photo[], t: I18n['t'], locale: string): string {
+  const count = t('panel.photos', { n: photos.length });
   const sorted = sortPhotos(photos).filter((p) => p.takenAt);
-  const from = sorted[0].takenAt as string;
-  const to = sorted[sorted.length - 1].takenAt as string;
-  return `${n} ${word} · с ${fmtShort(from)} по ${fmtShort(to)}`;
+  if (!sorted.length) return count;
+  return t('panel.range', {
+    count,
+    from: fmtShort(sorted[0].takenAt as string, locale),
+    to: fmtShort(sorted[sorted.length - 1].takenAt as string, locale),
+  });
 }
 
 function monthKey(p: Photo): string {
@@ -48,12 +48,12 @@ function monthKey(p: Photo): string {
   const d = new Date(p.takenAt);
   return `${d.getFullYear()}-${d.getMonth()}`;
 }
-function monthLabel(p: Photo): string {
-  return p.takenAt ? clean(ruMonth.format(new Date(p.takenAt))) : 'Без даты';
+function monthLabel(p: Photo, locale: string, noDate: string): string {
+  return p.takenAt ? clean(fmt(locale, 'm', { month: 'long', year: 'numeric' }).format(new Date(p.takenAt))) : noDate;
 }
 
-const Tile = memo(function Tile({ photo, index, chip, onOpen }: {
-  photo: Photo; index: number; chip?: string; onOpen: (i: number) => void;
+const Tile = memo(function Tile({ photo, index, chip, onOpen, title }: {
+  title: string; photo: Photo; index: number; chip?: string; onOpen: (i: number) => void;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
   const [visible, setVisible] = useState(false);
@@ -68,7 +68,7 @@ const Tile = memo(function Tile({ photo, index, chip, onOpen }: {
   }, []);
   const url = usePhotoUrl(photo.thumb, visible);
   return (
-    <button ref={ref} className="photo-tile" title={fmtDateTime(photo.takenAt)} onClick={() => onOpen(index)}>
+    <button ref={ref} className="photo-tile" title={title} onClick={() => onOpen(index)}>
       {url && <img src={url} loading="lazy" decoding="async" alt={photo.originalName} draggable={false} />}
       {chip && <span className="photo-tile-chip">{chip}</span>}
     </button>
@@ -80,16 +80,17 @@ export default function PhotoGrid({ photos, placeName, onOpen }: {
   placeName?: (p: Photo) => string | undefined;
   onOpen: (index: number) => void;
 }) {
+  const { locale, t } = useI18n();
   const groups = useMemo(() => {
     const out: { key: string; label: string; items: { photo: Photo; index: number }[] }[] = [];
     photos.forEach((photo, index) => {
       const key = monthKey(photo);
       let g = out[out.length - 1];
-      if (!g || g.key !== key) { g = { key, label: monthLabel(photo), items: [] }; out.push(g); }
+      if (!g || g.key !== key) { g = { key, label: monthLabel(photo, locale, t('panel.noDate')), items: [] }; out.push(g); }
       g.items.push({ photo, index });
     });
     return out;
-  }, [photos]);
+  }, [photos, locale, t]);
   return (
     <div className="photo-groups">
       {groups.map((g) => (
@@ -97,7 +98,7 @@ export default function PhotoGrid({ photos, placeName, onOpen }: {
           <h3 className="photo-group-title">{g.label}<span>{g.items.length}</span></h3>
           <div className="photo-grid">
             {g.items.map(({ photo, index }) => (
-              <Tile key={photo.id} photo={photo} index={index} chip={placeName?.(photo)} onOpen={onOpen} />
+              <Tile key={photo.id} title={fmtDateTime(photo.takenAt, locale, t('panel.noDate'))} photo={photo} index={index} chip={placeName?.(photo)} onOpen={onOpen} />
             ))}
           </div>
         </section>

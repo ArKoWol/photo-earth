@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { emptyLibrary, type CountryCode, type Library, type Photo, type Place } from '../types';
+import { autoCountryColor, emptyLibrary, type Lang, type CountryCode, type Library, type Photo, type Place } from '../types';
 import { getStore } from '../store';
 import { importPhotos } from '../lib/photos';
 
@@ -17,6 +17,7 @@ export interface LibraryApi {
   setCountryColor(code: CountryCode, color: string | undefined): void;
   setDefaultColor(color: string): void;
   setTheme(theme: 'dark' | 'light'): void;
+  setLang(lang: Lang): void;
 }
 
 const Ctx = createContext<LibraryApi | null>(null);
@@ -114,6 +115,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         return { ...l, countries };
       });
     },
+    setLang(lang) {
+      mutate((l) => ({ ...l, settings: { ...l.settings, lang } }));
+    },
     setTheme(theme) {
       mutate((l) => ({ ...l, settings: { ...l.settings, theme } }));
     },
@@ -155,5 +159,8 @@ export function photosForCountry(lib: Library, code: CountryCode): Photo[] {
 }
 
 export function countryColor(lib: Library, code: CountryCode): string {
-  return lib.countries[code]?.color ?? lib.settings.defaultColor;
+  const override = lib.countries[code]?.color;
+  if (override) return override;
+  const i = visitedCountries(lib).indexOf(code);
+  return autoCountryColor(i < 0 ? visitedCountries(lib).length : i);
 }
