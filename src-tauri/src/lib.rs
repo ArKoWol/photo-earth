@@ -176,12 +176,13 @@ fn hook_zoom_button(app: &AppHandle) {
     let window: &NSWindow = unsafe { &*(ptr as *const NSWindow) };
     let Some(button) = window.standardWindowButton(NSWindowButton::ZoomButton) else { return };
 
-    // Disallow native full screen altogether (also stops macOS restoring a
-    // native-fullscreen Space at launch); our own toggle replaces it.
+    // Keep the window's native full-screen capability so macOS draws the standard
+    // green-button glyph (FullScreenNone shows a "not available" glyph); the button's
+    // action is redirected below, so it still enters our notch-covering full screen.
     let behavior = window.collectionBehavior();
     window.setCollectionBehavior(
-        (behavior - NSWindowCollectionBehavior::FullScreenPrimary)
-            | NSWindowCollectionBehavior::FullScreenNone,
+        (behavior - NSWindowCollectionBehavior::FullScreenNone)
+            | NSWindowCollectionBehavior::FullScreenPrimary,
     );
 
     let target: Retained<ZoomTarget> = unsafe { msg_send![mtm.alloc::<ZoomTarget>(), init] };

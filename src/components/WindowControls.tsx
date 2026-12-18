@@ -65,7 +65,7 @@ export default function WindowControls() {
             <svg viewBox="0 0 12 12" aria-hidden><path d="M3 6h6" /></svg>
           </button>
           <button type="button" className="wc-light wc-max" aria-label={t('wc.exitFullscreen')} title={t('wc.exitFullscreen')} tabIndex={shown ? 0 : -1} onClick={() => { void exitFullscreen(); }}>
-            <svg viewBox="0 0 12 12" aria-hidden><path d="M7 5l3-3M7 5V2.8M7 5h2.2M5 7l-3 3M5 7v2.2M5 7H2.8" /></svg>
+            <svg viewBox="0 0 12 12" aria-hidden className="wc-glyph-fill"><path d="M5.6 5.6V2.5L2.5 5.6Z" /><path d="M6.4 6.4V9.5L9.5 6.4Z" /></svg>
           </button>
         </div>
         <div className="wc-title">Photo Earth</div>
