@@ -116,20 +116,6 @@ export async function importPhotos(store: Store, placeId: string, files: File[])
   return result;
 }
 
-function keyExt(key: string): string {
-  const m = /\.([A-Za-z0-9]{1,8})$/.exec(key);
-  return m ? m[1].toLowerCase() : '';
-}
-
-/** Stored photo that could still be shrunk: not a GIF and not a JPEG already within the size limit. */
-export function needsCompression(p: Photo): boolean {
-  if (p.compact) return false;
-  const ext = keyExt(p.file);
-  if (ext === 'gif') return false;
-  if ((ext === 'jpg' || ext === 'jpeg') && Math.max(p.width, p.height) <= MAX_VIEW_EDGE) return false;
-  return true;
-}
-
 export interface StorageInfo { count: number; bytes: number }
 
 export async function storageInfo(store: Store, lib: Library): Promise<StorageInfo> {
@@ -140,55 +126,4 @@ export async function storageInfo(store: Store, lib: Library): Promise<StorageIn
     }
   }
   return { count: lib.photos.length, bytes };
-}
-
-export interface CompressResult {
-  processed: number;
-  skipped: number;
-  failed: number;
-  bytesBefore: number;
-  bytesAfter: number;
-}
-
-/**
- * Re-encode already stored photos to the viewing copy. Per photo: write new file → `commit`
- * (updates the record AND saves the library) → delete old file if its key differs.
- */
-export async function compressLibrary(
-  store: Store,
-  lib: Library,
-  onProgress: (done: number, total: number) => void,
-  commit: (id: string, patch: Partial<Pick<Photo, 'file' | 'width' | 'height' | 'compact'>>) => Promise<void>,
-): Promise<CompressResult> {
-  const todo = lib.photos.filter(needsCompression);
-  const r: CompressResult = { processed: 0, skipped: 0, failed: 0, bytesBefore: 0, bytesAfter: 0 };
-  onProgress(0, todo.length);
-  let done = 0;
-  for (const ph of todo) {
-    try {
-      const blob = await store.readPhoto(ph.file);
-      const ext = keyExt(ph.file);
-      const named = Object.assign(blob, { name: ph.file });
-      const p = await prepare(ext ? named : blob, ext, false);
-      if (!p || p.data === blob) {
-        r.skipped++; // already fine (extensionless JPEG within limits, or re-encode not smaller)
-        await commit(ph.id, { compact: true });
-      } else {
-        // Never overwrite the stored file in place: if the new key would equal the old one,
-        // write under a different name so a crash mid-write can't lose the photo.
-        const base = `photos/${ph.id}.${p.ext}` === ph.file ? `${ph.id}-v` : ph.id;
-        const newKey = await store.putPhotoFile(base, p.data, p.ext);
-        await commit(ph.id, { file: newKey, width: p.width, height: p.height, compact: true });
-        if (newKey !== ph.file) await store.removeFile(ph.file);
-        r.processed++;
-        r.bytesBefore += blob.size;
-        r.bytesAfter += p.data.size;
-      }
-    } catch (e) {
-      console.warn('Compress failed for', ph.id, e);
-      r.failed++;
-    }
-    onProgress(++done, todo.length);
-  }
-  return r;
 }

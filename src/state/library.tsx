@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { autoCountryColor, randomCountryColor, emptyLibrary, type Lang, type CountryCode, type Library, type Photo, type Place } from '../types';
 import { getStore } from '../store';
-import { importPhotos, compressLibrary, storageInfo, type CompressResult, type StorageInfo } from '../lib/photos';
+import { importPhotos, storageInfo, type StorageInfo } from '../lib/photos';
 
 export interface LibraryApi {
   lib: Library;
@@ -11,10 +11,7 @@ export interface LibraryApi {
   deletePlace(id: string): void;
   addPhotos(placeId: string, files: File[]): Promise<Photo[]>;
   updatePhoto(id: string, patch: Partial<Omit<Photo, 'id'>>): void;
-  /** Like updatePhoto, but resolves only after the library is saved to disk. */
-  commitPhoto(id: string, patch: Partial<Omit<Photo, 'id'>>): Promise<void>;
-  /** Re-encode stored photos to ≤3072px JPEG copies (see lib/photos.ts). */
-  compressPhotos(onProgress: (done: number, total: number) => void): Promise<CompressResult>;
+  /** Photo count and bytes used by stored photos and thumbs. */
   storageInfo(): Promise<StorageInfo>;
   /** Set manual date (ISO) → dateSource 'manual'. */
   setPhotoDate(id: string, takenAtIso: string | null): void;
@@ -107,16 +104,6 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     },
     updatePhoto(id, patch) {
       mutate((l) => ({ ...l, photos: l.photos.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
-    },
-    async commitPhoto(id, patch) {
-      mutate((l) => ({ ...l, photos: l.photos.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
-      await flush();
-    },
-    compressPhotos(onProgress) {
-      return compressLibrary(store, libRef.current, onProgress, async (id, patch) => {
-        mutate((l) => ({ ...l, photos: l.photos.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
-        await flush();
-      });
     },
     storageInfo() {
       return storageInfo(store, libRef.current);
