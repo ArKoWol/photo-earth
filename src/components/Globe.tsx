@@ -427,7 +427,7 @@ export default function Globe() {
             m?.flyTo({ offset: CARD_OFFSET, center: [pl.lon, pl.lat], zoom: Math.max(m.getZoom(), 6), essential: true, duration: 1600 });
           }
         });
-        const marker = new maplibregl.Marker({ element: el, anchor: 'bottom', offset: MARKER_POLE_OFFSET }).setLngLat([place.lon, place.lat]).addTo(map);
+        const marker = new maplibregl.Marker({ element: el, anchor: 'bottom', offset: MARKER_POLE_OFFSET, opacityWhenCovered: 0 }).setLngLat([place.lon, place.lat]).addTo(map);
         rec = { marker, el, thumbKey: null, color: '', name: '' };
         markers.current.set(place.id, rec);
       }

@@ -2,6 +2,9 @@
 .globe .maplibregl-canvas { outline: none; }
 
 .pe-marker { width: 26px; height: 34px; cursor: pointer; }
+/* Flags on the far side of the globe are hidden (opacityWhenCovered: 0) and can't be clicked. */
+.pe-marker { transition: opacity .15s ease; }
+.pe-marker[style*="opacity: 0;"] { pointer-events: none; }
 .pe-marker-inner { position: relative; width: 26px; height: 34px; transform-origin: 4px 100%; transition: transform .15s ease; }
 .pe-marker:hover .pe-marker-inner { transform: scale(1.12); }
 .pe-marker.selected .pe-marker-inner { transform: scale(1.2); }
