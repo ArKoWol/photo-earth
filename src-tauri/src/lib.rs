@@ -52,6 +52,11 @@ fn apply_fullscreen(app: &AppHandle, enable: bool) {
         return;
     }
     let Some(win) = app.get_webview_window("main") else { return };
+    // never leave the menu bar pinned across tao's own presentation-options handling
+    #[cfg(target_os = "macos")]
+    if !enable {
+        menubar::unpin_here();
+    }
     if win.set_simple_fullscreen(enable).is_ok() {
         IS_FULLSCREEN.store(enable, Ordering::SeqCst);
         // leaving simple full screen restores the window's style mask, which recreates the
@@ -194,6 +199,231 @@ fn hook_zoom_button(app: &AppHandle) {
     std::mem::forget(target);
 }
 
+/// Menu bar reveal tracking: while the auto-hidden menu bar slides, status-item windows (layer 25) slide with it.
+#[cfg(target_os = "macos")]
+mod menubar {
+    use std::ffi::c_void;
+    use std::sync::atomic::Ordering;
+    use std::time::Duration;
+
+    use std::sync::atomic::AtomicBool;
+    use std::sync::Mutex;
+
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSApplication, NSApplicationPresentationOptions as Opt};
+    use tauri::Emitter;
+
+    static PINNED: AtomicBool = AtomicBool::new(false);
+    static SAVED: Mutex<Option<Opt>> = Mutex::new(None);
+    const STRIP: f64 = 28.0;
+
+    /// Main thread only: keep the menu bar visible by dropping its auto-hide bits.
+    fn pin_main(mtm: MainThreadMarker) {
+        if PINNED.load(Ordering::SeqCst) || !super::IS_FULLSCREEN.load(Ordering::SeqCst) {
+            return;
+        }
+        let app = NSApplication::sharedApplication(mtm);
+        if !app.isActive() {
+            return;
+        }
+        let cur = app.presentationOptions();
+        let mut new = cur & !(Opt::AutoHideMenuBar | Opt::HideMenuBar);
+        if !new.intersects(Opt::HideDock | Opt::AutoHideDock) {
+            new |= Opt::AutoHideDock;
+        }
+        if let Ok(mut g) = SAVED.lock() {
+            *g = Some(cur);
+        }
+        PINNED.store(true, Ordering::SeqCst);
+        app.setPresentationOptions(new);
+    }
+
+    fn unpin_main(mtm: MainThreadMarker) {
+        if !PINNED.swap(false, Ordering::SeqCst) {
+            return;
+        }
+        let saved = SAVED.lock().ok().and_then(|mut g| g.take());
+        if let Some(opts) = saved {
+            NSApplication::sharedApplication(mtm).setPresentationOptions(opts);
+        }
+    }
+
+    /// Restore the remembered options right now if called on the main thread.
+    pub fn unpin_here() {
+        if let Some(mtm) = MainThreadMarker::new() {
+            unpin_main(mtm);
+        }
+    }
+
+    fn dispatch(pin: bool) {
+        if let Some(app) = super::APP.get() {
+            let _ = app.run_on_main_thread(move || {
+                if let Some(mtm) = MainThreadMarker::new() {
+                    if pin {
+                        pin_main(mtm);
+                    } else {
+                        unpin_main(mtm);
+                    }
+                }
+            });
+        }
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct CGPoint {
+        x: f64,
+        y: f64,
+    }
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct CGSize {
+        width: f64,
+        height: f64,
+    }
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct CGRect {
+        origin: CGPoint,
+        size: CGSize,
+    }
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        fn CFArrayGetCount(a: *const c_void) -> isize;
+        fn CFArrayGetValueAtIndex(a: *const c_void, i: isize) -> *const c_void;
+        fn CFDictionaryGetValue(d: *const c_void, key: *const c_void) -> *const c_void;
+        fn CFNumberGetValue(n: *const c_void, ty: isize, out: *mut c_void) -> u8;
+        fn CFRelease(o: *const c_void);
+    }
+
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        static kCGWindowLayer: *const c_void;
+        static kCGWindowBounds: *const c_void;
+        fn CGWindowListCopyWindowInfo(option: u32, window: u32) -> *const c_void;
+        fn CGEventCreate(source: *const c_void) -> *const c_void;
+        fn CGEventGetLocation(event: *const c_void) -> CGPoint;
+        fn CGMainDisplayID() -> u32;
+        fn CGDisplayBounds(display: u32) -> CGRect;
+        fn CGRectMakeWithDictionaryRepresentation(d: *const c_void, rect: *mut CGRect) -> u8;
+    }
+
+    const ON_SCREEN_ONLY: u32 = 1 << 0;
+    const EXCLUDE_DESKTOP: u32 = 1 << 4;
+    const NUMBER_SINT32: isize = 3;
+    const STATUS_LAYER: i32 = 25;
+
+    fn mouse_y() -> Option<f64> {
+        // SAFETY: Create-rule object, released below; null checked.
+        unsafe {
+            let ev = CGEventCreate(std::ptr::null());
+            if ev.is_null() {
+                return None;
+            }
+            let p = CGEventGetLocation(ev);
+            CFRelease(ev);
+            Some(p.y)
+        }
+    }
+
+    /// Returns (fraction, height) of the visible part of the menu bar, if any status window is on screen.
+    fn reveal() -> Option<(f64, f64)> {
+        // SAFETY: all CF objects obtained via Get are not released; the list (Copy rule) is released at the end.
+        unsafe {
+            let display = CGMainDisplayID();
+            let db = CGDisplayBounds(display);
+            let list = CGWindowListCopyWindowInfo(ON_SCREEN_ONLY | EXCLUDE_DESKTOP, 0);
+            if list.is_null() {
+                return None;
+            }
+            let mut best: Option<(f64, f64)> = None;
+            let n = CFArrayGetCount(list);
+            for i in 0..n {
+                let dict = CFArrayGetValueAtIndex(list, i);
+                if dict.is_null() {
+                    continue;
+                }
+                let layer = CFDictionaryGetValue(dict, kCGWindowLayer);
+                let mut l: i32 = -1;
+                if layer.is_null() || CFNumberGetValue(layer, NUMBER_SINT32, &mut l as *mut i32 as *mut c_void) == 0 || l != STATUS_LAYER {
+                    continue;
+                }
+                let bd = CFDictionaryGetValue(dict, kCGWindowBounds);
+                if bd.is_null() {
+                    continue;
+                }
+                let mut r = CGRect::default();
+                if CGRectMakeWithDictionaryRepresentation(bd, &mut r) == 0 {
+                    continue;
+                }
+                let (x, y, h) = (r.origin.x, r.origin.y, r.size.height);
+                if !(x.is_finite() && y.is_finite() && h.is_finite()) {
+                    continue;
+                }
+                if x < db.origin.x || x > db.origin.x + db.size.width || y > 0.5 {
+                    continue;
+                }
+                let h = if h >= 1.0 { h } else { 24.0 };
+                let f = ((y + h) / h).clamp(0.0, 1.0);
+                if best.is_none_or(|(bf, _)| f > bf) {
+                    best = Some((f, h));
+                }
+            }
+            CFRelease(list);
+            best
+        }
+    }
+
+    pub fn start() {
+        let trace = std::env::var("PHOTO_EARTH_MENUBAR_TRACE").is_ok_and(|v| v == "1");
+        let _ = std::thread::Builder::new().name("menubar-watch".into()).spawn(move || {
+            let mut last_f = 0.0_f64;
+            let mut last_h = 24.0_f64;
+            let mut want_pin = false;
+            loop {
+                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    let fullscreen = super::IS_FULLSCREEN.load(Ordering::SeqCst);
+                    if !fullscreen && last_f == 0.0 {
+                        std::thread::sleep(Duration::from_millis(250));
+                        return;
+                    }
+                    let my = mouse_y();
+                    let hot = fullscreen && (my.is_some_and(|y| y <= 40.0) || last_f > 0.0 || want_pin);
+                    let (f, h) = if hot {
+                        reveal().unwrap_or((0.0, last_h))
+                    } else {
+                        (0.0, last_h)
+                    };
+                    if (f - last_f).abs() > 0.001 || (h - last_h).abs() > 0.001 {
+                        last_f = f;
+                        last_h = h;
+                        if trace {
+                            eprintln!("[menubar] fraction={f:.3} height={h}");
+                        }
+                        if let Some(app) = super::APP.get() {
+                            let _ = app.emit("photo-earth://menubar", serde_json::json!({ "fraction": f, "height": h }));
+                        }
+                    }
+                    let edge = last_h + STRIP;
+                    let next = if !fullscreen {
+                        false
+                    } else if want_pin {
+                        my.is_some_and(|y| y <= edge + 6.0)
+                    } else {
+                        last_f >= 0.99 && my.is_some_and(|y| y <= edge + 2.0)
+                    };
+                    if next != want_pin || (!fullscreen && PINNED.load(Ordering::SeqCst)) {
+                        want_pin = next;
+                        dispatch(next);
+                    }
+                    std::thread::sleep(Duration::from_millis(if hot { 8 } else { 50 }));
+                }));
+            }
+        });
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -213,6 +443,8 @@ pub fn run() {
             let _ = APP.set(app.handle().clone());
             #[cfg(target_os = "macos")]
             hook_zoom_button(app.handle());
+            #[cfg(target_os = "macos")]
+            menubar::start();
             Ok(())
         })
         .run(tauri::generate_context!())

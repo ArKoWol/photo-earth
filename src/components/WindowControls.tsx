@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { exitFullscreen, useIsFullscreen } from '../lib/fullscreen';
 import { useI18n } from '../i18n';
 import './window-controls.css';
@@ -6,7 +6,7 @@ import './window-controls.css';
 const inTauri = (): boolean => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 const BAR_H = 28;
-const HIDE_DELAY = 400;
+const FALLBACK_MS = 1500;
 
 async function closeWindow(): Promise<void> {
   const { getCurrentWindow } = await import('@tauri-apps/api/window');
@@ -25,38 +25,54 @@ async function minimizeWindow(): Promise<void> {
 export default function WindowControls() {
   const fullscreen = useIsFullscreen();
   const { t } = useI18n();
-  const [shown, setShown] = useState(false);
-  const timer = useRef<number | undefined>(undefined);
-
-  const clearTimer = () => { if (timer.current !== undefined) { window.clearTimeout(timer.current); timer.current = undefined; } };
-  const reveal = useCallback(() => { clearTimer(); setShown(true); }, []);
-  const scheduleHide = useCallback(() => {
-    clearTimer();
-    timer.current = window.setTimeout(() => setShown(false), HIDE_DELAY);
-  }, []);
+  // Menu bar reveal fraction (0 hidden .. 1 fully shown) and its height, driven by macOS.
+  const [bar, setBar] = useState({ f: 0, h: 24 });
+  const [fallback, setFallback] = useState(false);
+  const gotEvent = useRef(false);
 
   useEffect(() => {
-    if (!fullscreen) { clearTimer(); setShown(false); return; }
+    if (!fullscreen || !inTauri()) { setBar((b) => (b.f === 0 ? b : { ...b, f: 0 })); setFallback(false); return; }
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    let timer: number | undefined;
+    void import('@tauri-apps/api/event').then(({ listen }) =>
+      listen<{ fraction: number; height: number }>('photo-earth://menubar', (e) => {
+        gotEvent.current = true;
+        if (timer !== undefined) { window.clearTimeout(timer); timer = undefined; }
+        setFallback(false);
+        setBar({ f: e.payload.fraction, h: e.payload.height });
+      }),
+    ).then((u) => { if (cancelled) u(); else unlisten = u; }).catch(() => {});
+
+    // Safety net: the mouse touched the top edge but macOS never reported a menu bar reveal.
     const onMove = (e: MouseEvent) => {
-      const safe = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-top')) || 0;
-      const hot = Math.max(safe, 8);
-      if (e.clientY <= hot) reveal();
-      else if (e.clientY > safe + BAR_H + 12) scheduleHide();
+      if (gotEvent.current) return;
+      if (e.clientY <= 2) {
+        if (timer === undefined) timer = window.setTimeout(() => { timer = undefined; if (!gotEvent.current) setFallback(true); }, FALLBACK_MS);
+      } else {
+        if (timer !== undefined) { window.clearTimeout(timer); timer = undefined; }
+        if (e.clientY > 60) setFallback(false);
+      }
     };
     window.addEventListener('mousemove', onMove);
-    return () => { window.removeEventListener('mousemove', onMove); clearTimer(); };
-  }, [fullscreen, reveal, scheduleHide]);
+    return () => {
+      cancelled = true;
+      unlisten?.();
+      if (timer !== undefined) window.clearTimeout(timer);
+      window.removeEventListener('mousemove', onMove);
+    };
+  }, [fullscreen]);
 
   if (!inTauri() || !fullscreen) return null;
 
+  const tracking = !fallback;
+  const shown = tracking ? bar.f > 0 : true;
+  const style = tracking ? { transform: `translateY(${(bar.h + BAR_H) * bar.f - BAR_H}px)` } : undefined;
+  const cls = `wc-bar ${tracking ? 'is-tracking' : 'is-fallback'}${shown ? ' is-shown' : ''}`;
+
   return (
     <>
-      <div className="wc-hot" onMouseEnter={reveal} />
-      <div
-        className={`wc-bar${shown ? ' is-shown' : ''}`}
-        onMouseEnter={reveal}
-        onMouseLeave={scheduleHide}
-      >
+      <div className={cls} style={style}>
         <div className="wc-lights">
           <button type="button" className="wc-light wc-close" aria-label={t('wc.close')} title={t('wc.close')} tabIndex={shown ? 0 : -1} onClick={() => { void closeWindow(); }}>
             <svg viewBox="0 0 12 12" aria-hidden><path d="M3.6 3.6l4.8 4.8M8.4 3.6L3.6 8.4" /></svg>

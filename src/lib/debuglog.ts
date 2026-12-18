@@ -81,6 +81,11 @@ export function initDebugLog() {
     dlog('map hooked', mapState());
   }, 200);
 
+  void import('@tauri-apps/api/event').then(({ listen }) =>
+    listen<{ fraction: number; height: number }>('photo-earth://menubar', (e) =>
+      dlog(`menubar f=${e.payload.fraction.toFixed(2)} h=${e.payload.height}`)),
+  ).catch(() => {});
+
   void (async () => {
     const { BaseDirectory, writeTextFile } = await import('@tauri-apps/plugin-fs');
     const opts = { baseDir: BaseDirectory.AppData };
