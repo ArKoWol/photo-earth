@@ -59,7 +59,7 @@ function buildStyle(lang: Lang): StyleSpecification {
     { id: 'bg', type: 'background', paint: { 'background-color': C.water } },
     { id: COUNTRIES_FILL, type: 'fill', source: 'countries', paint: { 'fill-color': C.land, 'fill-opacity': 1 } },
     {
-      id: 'countries-border', type: 'line', source: 'countries',
+      id: 'countries-border', type: 'line', source: 'borders',
       layout: { 'line-join': 'round' },
       paint: {
         'line-color': ['interpolate', ['linear'], ['zoom'], 3, C.border, 6, C.borderZ],
@@ -67,7 +67,7 @@ function buildStyle(lang: Lang): StyleSpecification {
       },
     },
     {
-      id: 'countries-visited-border', type: 'line', source: 'countries', filter: ['in', ['get', 'code'], ['literal', []]],
+      id: 'countries-visited-border', type: 'line', source: 'borders', filter: ['in', ['get', 'code'], ['literal', []]],
       layout: { 'line-join': 'round' },
       paint: {
         'line-color': C.border, 'line-opacity': 0.8,
@@ -139,6 +139,7 @@ function buildStyle(lang: Lang): StyleSpecification {
     glyphs: '/glyphs/{fontstack}/{range}.pbf',
     sources: {
       countries: { type: 'geojson', data: '/data/countries.geojson', promoteId: 'code' },
+      borders: { type: 'geojson', data: '/data/country-borders.geojson' },
       cities: { type: 'geojson', data: '/data/cities.geojson' },
       'country-labels': { type: 'geojson', data: '/data/country-labels.geojson' },
       [HL_SOURCE]: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },

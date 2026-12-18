@@ -11,6 +11,8 @@ Outputs: `public/data/countries.geojson`, `public/data/cities.geojson` (contract
    node scripts/data/build-countries.mjs /tmp/geo-src public/data/countries.geojson /tmp/mapshaper-work
    node scripts/data/build-cities.mjs /tmp/geo-src public/data/countries.geojson public/data/cities.geojson
    ```
+3. Post-process (offline, idempotent): `node scripts/data/postprocess-countries.mjs` — clamps Antarctica to lat >= -85 plus a cap polygon (MapLibre globe has no tiles beyond the Mercator limit) and writes `public/data/country-borders.geojson` (border lines without antimeridian/pole seams). Run it right after build-countries and before build-cities.
+
 `build-countries.mjs` runs `npx -y mapshaper` (simplify 35%, keep-shapes, precision 0.0001); mapshaper is not a project dependency. `build-cities.mjs` is dependency-free; run it after countries (it needs the countries file for ISO2 mapping and point-in-polygon fallback).
 
 Russian names: NE populated places by GEONAMESID, then nearest NE place within 25 km with matching name, then first all-Cyrillic GeoNames alternate name, else `name`.
